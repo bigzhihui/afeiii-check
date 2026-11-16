@@ -2,7 +2,7 @@
   "name": "十三月网站检测",
   "url": "https://check.afeiii.com",
   "support": "support@afeiii.com",
-  "repository": "https://github.com/bigzhihui/web-check",
+  "repository": "https://github.com/bigzhihui/afeiii-check",
   "checks": [
     "get-ip",
     "ssl",

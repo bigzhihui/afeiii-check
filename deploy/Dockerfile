@@ -20,7 +20,7 @@ COPY server.js healthcheck.js site-config.json package.json ./
 RUN node --input-type=module -e "await import('/app/dist/server/entry.mjs');"
 ARG REVISION=unknown
 ENV BUILD_REVISION=$REVISION CHROME_PATH=/usr/bin/chromium PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
-LABEL org.opencontainers.image.source="https://github.com/bigzhihui/web-check" org.opencontainers.image.licenses="MIT" org.opencontainers.image.revision=$REVISION
+LABEL org.opencontainers.image.source="https://github.com/bigzhihui/afeiii-check" org.opencontainers.image.licenses="MIT" org.opencontainers.image.revision=$REVISION
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=8s --start-period=30s --retries=3 CMD ["node", "healthcheck.js"]
