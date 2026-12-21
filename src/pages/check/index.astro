@@ -1,6 +1,5 @@
 ---
-import AfeiiiHome from '@components/homepage/AfeiiiHome.astro';
-import { normalizeAddress } from '../../client/utils/address-type-checker';
+import { scanRoute } from '../../client/utils/address-type-checker';
 import { isCategory } from '@/data/categories';
 import { isCheck } from '@/data/checks';
 
@@ -9,12 +8,14 @@ export const prerender = false;
 const { searchParams } = new URL(Astro.request.url);
 
 // Forward ?url= links, and their optional ?tool=, to the matching results page
-const searchUrl = normalizeAddress(searchParams.get('url') || '');
+const searchUrl = searchParams.get('url') || '';
 const searchTool = searchParams.get('tool') || '';
 const toolPath = isCategory(searchTool) || isCheck(searchTool) ? searchTool : 'check';
-const redirectPath = searchUrl && `/${toolPath}/${searchUrl}`;
+const route = scanRoute(searchUrl, toolPath);
+if (route) return Astro.redirect(route);
+if (searchUrl) return Astro.redirect(toolPath === 'check' ? '/' : `/${toolPath}`);
 
-if (redirectPath) return Astro.redirect(redirectPath);
+searchParams.delete('url');
+searchParams.delete('tool');
+return Astro.redirect(searchParams.size ? `/?${searchParams}` : '/', 301);
 ---
-
-<AfeiiiHome />

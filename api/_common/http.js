@@ -1,3 +1,4 @@
+import { followPublic } from './follow-public.js';
 // Thin fetch wrapper matching the axios shape used across the api: opts.params,
 // opts.headers, opts.auth, opts.timeout, opts.validateStatus; returns
 // { data, status, statusText, headers, url }; throws errors with response/code
@@ -16,6 +17,16 @@ const appendParams = (url, params) => {
   return u.href;
 };
 
+// Never send a session value to the report, including in its raw JSON export.
+export const maskCookies = (headers = []) =>
+  headers.flatMap((line) => {
+    const [pair, ...attrs] = line.split(';');
+    const eq = pair.indexOf('=');
+    const name = pair.slice(0, eq).trim();
+    if (eq < 1 || !name) return [];
+    return [[name + '=[已隐藏]', ...attrs].join(';')];
+  });
+
 const headersToObject = (headers) => {
   const out = {};
   for (const [k, v] of headers.entries()) {
@@ -33,16 +44,21 @@ const headersToObject = (headers) => {
 const BOMS = { fffe: 'utf-16le', feff: 'utf-16be' };
 
 // Auto-parse JSON when the response advertises it, fall back to raw text
-const parseBody = async (response) => {
+const parseBody = async (response, binary) => {
   const ct = (response.headers.get('content-type') || '').toLowerCase();
   const chunks = [];
   let total = 0;
   for await (const chunk of response.body || []) {
     total += chunk.length;
-    if (total > 2 * 1024 * 1024) throw new Error('目标响应超过 2 MiB，已停止读取。');
+    if (total > 2 * 1024 * 1024) {
+      throw Object.assign(new Error('目标响应超过 2 MiB，已停止读取。'), {
+        code: 'BODY_TOO_LARGE',
+      });
+    }
     chunks.push(chunk);
   }
   const bytes = Buffer.concat(chunks);
+  if (binary) return bytes;
   const text = new TextDecoder(BOMS[bytes.toString('hex', 0, 2)] || 'utf-8').decode(bytes);
   if (!text) return ct.includes('json') ? null : '';
   if (ct.includes('json')) {
@@ -114,6 +130,8 @@ const send = async (method, url, body, opts = {}) => {
     signal: AbortSignal.timeout(opts.timeout || DEFAULT_TIMEOUT),
   };
 
+  if (opts.signal) init.signal = AbortSignal.any([init.signal, opts.signal]);
+
   if (body !== undefined && body !== null) {
     if (typeof body === 'object') {
       init.body = JSON.stringify(body);
@@ -125,12 +143,15 @@ const send = async (method, url, body, opts = {}) => {
 
   let response;
   try {
-    response = await fetch(finalUrl, init);
+    response = opts.publicOnly
+      ? (await followPublic(finalUrl, init, opts.httpsOnly)).response
+      : await fetch(finalUrl, init);
   } catch (error) {
     throw wrapNetworkError(error);
   }
 
-  const data = await parseBody(response);
+  if (opts.headersOnly) await response.body?.cancel();
+  const data = opts.headersOnly ? undefined : await parseBody(response, opts.binary);
   const result = {
     data,
     status: response.status,

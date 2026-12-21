@@ -16,6 +16,7 @@ import RobotsTxtCard from 'client/components/Results/RobotsTxt';
 import DnsRecordsCard from 'client/components/Results/DnsRecords';
 import RedirectsCard from 'client/components/Results/Redirects';
 import TxtRecordCard from 'client/components/Results/TxtRecords';
+import IpAddressCard from 'client/components/Results/IpAddress';
 import ServerStatusCard from 'client/components/Results/ServerStatus';
 import OpenPortsCard from 'client/components/Results/OpenPorts';
 import TraceRouteCard from 'client/components/Results/TraceRoute';
@@ -137,13 +138,17 @@ const card = (
   ...extra,
 });
 
+const ipLookup: JobSpec = {
+  id: 'get-ip',
+  cards: [],
+  expectedAddressTypes: [...URL_ONLY],
+  fetcher: fetchAndProcess('get-ip?url=${url}', (r) =>
+    typeof r?.ip === 'string' && r.ip.trim() ? r.ip : { error: '未能取得网站的 IP 地址' },
+  ),
+};
+
 export const jobs: JobSpec[] = [
-  {
-    id: 'get-ip',
-    cards: [],
-    expectedAddressTypes: [...URL_ONLY],
-    fetcher: fetchAndProcess('get-ip?url=${url}', (r) => r.ip),
-  },
+  ipLookup,
   {
     id: 'location',
     needsIp: true,
@@ -200,7 +205,7 @@ export const jobs: JobSpec[] = [
     id: 'headers',
     expectedAddressTypes: [...URL_ONLY],
     cards: [card('headers', HeadersCard)],
-    fetcher: fetchAndProcess('headers?url=${url}'),
+    fetcher: fetchAndProcess('headers?url=${url}&details=1'),
   },
   {
     id: 'dns',
@@ -347,7 +352,7 @@ export const jobs: JobSpec[] = [
     id: 'txt-records',
     expectedAddressTypes: [...URL_ONLY],
     cards: [card('txt-records', TxtRecordCard)],
-    fetcher: fetchAndProcess('txt-records?url=${url}'),
+    fetcher: fetchAndProcess('txt-records?url=${url}&details=1'),
   },
   {
     id: 'block-lists',
@@ -399,11 +404,23 @@ interface Filter {
 const matches = (card: JobSpec['cards'][number], { category, check }: Filter = {}) =>
   (!category || card.categories.includes(category)) && (!check || card.id === check);
 
-// Jobs to run for a category or single check, cardless jobs like get-ip always run
-export const jobsFor = (filter?: Filter): JobSpec[] =>
-  jobs.filter(
-    (j) => enabledChecks.has(j.id) && (!j.cards.length || j.cards.some((c) => matches(c, filter))),
+// The full report and domain report show the same address list as the standalone IP tool.
+const ipResult: JobSpec = {
+  ...ipLookup,
+  cards: [card('get-ip', IpAddressCard)],
+  fetcher: fetchAndProcess('get-ip?url=${url}', (r) =>
+    r?.ip ? r.addresses || [r.ip] : { error: '未能取得网站的 IP 地址' },
+  ),
+};
+
+export const jobsFor = (filter?: Filter): JobSpec[] => {
+  const selected = jobs.filter(
+    (job) => enabledChecks.has(job.id) && job.cards.some((c) => matches(c, filter)),
   );
+  if (!enabledChecks.has('get-ip')) return selected;
+  if (matches(ipResult.cards[0], filter)) return [ipResult, ...selected];
+  return selected.some((job) => job.needsIp) ? [ipLookup, ...selected] : selected;
+};
 
 // Cards to show for a category or single check, each paired with its owning job id
 export const cardsFor = (

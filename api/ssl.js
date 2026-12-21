@@ -22,7 +22,7 @@ const sslHandler = async (urlString) => {
     const socket = tls.connect(options, () => {
       const cert = socket.getPeerCertificate(true);
       if (!cert || Object.keys(cert).length === 0) {
-        reject(new Error('No certificate presented by the server'));
+        reject(new Error('服务器没有返回可读取的证书。'));
         socket.end();
         return;
       }
@@ -35,8 +35,9 @@ const sslHandler = async (urlString) => {
       });
       socket.end();
     });
-    socket.on('error', (e) => {
-      reject(new Error(`SSL connection failed: ${e.reason || e.message}`));
+    socket.setTimeout(10000, () => socket.destroy(new Error('TLS timeout')));
+    socket.on('error', () => {
+      reject(new Error('无法建立 TLS 连接，请检查主机名和 HTTPS 服务。'));
     });
   });
 };

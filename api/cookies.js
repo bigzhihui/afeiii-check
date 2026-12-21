@@ -1,6 +1,6 @@
 import puppeteer from 'puppeteer';
 import middleware from './_common/middleware.js';
-import { httpGet } from './_common/http.js';
+import { httpGet, maskCookies } from './_common/http.js';
 
 const getPuppeteerCookies = async (url) => {
   const browser = await puppeteer.launch({
@@ -13,37 +13,38 @@ const getPuppeteerCookies = async (url) => {
     const userAgent = (await browser.userAgent()).replace('HeadlessChrome', 'Chrome');
     await page.setUserAgent({ userAgent });
     // Give the page a few seconds, then keep whatever cookies it has set by then
-    await page.goto(url, { waitUntil: 'networkidle2', timeout: 3000 }).catch(() => {});
-    return await browser.cookies();
+    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 3000 });
+    return (await browser.cookies()).map(({ name, domain, path, secure, httpOnly, sameSite }) => ({
+      name,
+      domain,
+      path,
+      secure,
+      httpOnly,
+      sameSite,
+    }));
   } finally {
     await browser.close();
   }
 };
 
 const cookieHandler = async (url) => {
-  let headerCookies = null;
-  let clientCookies = null;
-
   try {
-    const response = await httpGet(url);
-    headerCookies = response.headers['set-cookie'];
-  } catch (error) {
-    if (error.response) {
-      return { error: `Request failed with status ${error.response.status}: ${error.message}` };
-    }
-    return { error: `No response received: ${error.message}` };
+    const response = await httpGet(url, {
+      redirect: 'manual',
+      headersOnly: true,
+      validateStatus: () => true,
+    });
+    const clientCookies = await getPuppeteerCookies(url).catch(() => null);
+    return {
+      pageUrl: url,
+      statusCode: response.status,
+      headerCookies: maskCookies(response.headers['set-cookie']),
+      clientCookies: clientCookies || [],
+      browserCompleted: clientCookies !== null,
+    };
+  } catch {
+    return { error: '未能读取首次响应的 Cookie，请检查网址或稍后重试。' };
   }
-
-  try {
-    clientCookies = await getPuppeteerCookies(url);
-  } catch (_) {
-    clientCookies = null;
-  }
-
-  return {
-    headerCookies: headerCookies || [],
-    clientCookies: clientCookies || [],
-  };
 };
 
 export const handler = middleware(cookieHandler);

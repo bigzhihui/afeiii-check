@@ -16,12 +16,24 @@ export const checkResponseTime = (ms: number): Result | null => {
   return null;
 };
 
-// Reachability + latency. Non-success codes never reach here, the API throws
+export const statusLabel = (code: number) => {
+  if (code === 404) return '未找到该页面';
+  if (code === 403) return '访问被拒绝';
+  if (code === 429) return '请求受到限流';
+  if (code >= 500) return '服务端返回错误';
+  if (code >= 400) return '请求未成功';
+  if (code >= 300) return '重定向或缓存响应';
+  return '请求成功';
+};
 const status: Analyzer = (d) => {
   const out: ReturnType<Analyzer> = [];
   const code = Number(d.responseCode);
   if (Number.isFinite(code)) {
-    out.push({ severity: 'pass', title: `网站返回状态码 ${code}` });
+    out.push({
+      severity: code >= 500 ? 'issue' : code >= 400 ? 'warning' : code >= 300 ? 'info' : 'pass',
+      title: `HTTP ${code} · ${statusLabel(code)}`,
+      detail: code >= 400 ? '检测端收到了 HTTP 响应，请核对该页面和访问条件。' : undefined,
+    });
   }
   const slow = checkResponseTime(Number(d.responseTime));
   if (slow) out.push(slow);

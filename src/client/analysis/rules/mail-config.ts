@@ -4,10 +4,13 @@ type DkimKey = { selector: string; bits: number | null };
 export interface MailData {
   mxRecords?: { exchange: string }[];
   txtRecords?: string[][];
-  spfLookups?: number;
+  spfLookups?: number | null;
+  tlsRptFailed?: boolean;
+  daneIncomplete?: boolean;
   dmarcDomain?: string;
   dkim?: DkimKey[];
-  mtaSts?: { mode?: string; mx: string[] };
+  dkimFailed?: number;
+  mtaSts?: { mode?: string; mx: string[] } | null;
   dane?: string[];
 }
 
@@ -15,7 +18,11 @@ export interface MailData {
 export const findRecords = (txtRecords: string[][] = [], prefix: string) =>
   txtRecords
     .map((chunks) => chunks.join(''))
-    .filter((record) => record.toLowerCase().startsWith(prefix.toLowerCase()));
+    .filter(
+      (record) =>
+        record.toLowerCase().startsWith(prefix.toLowerCase()) &&
+        /^[;\s]?$/.test(record.charAt(prefix.length)),
+    );
 
 // Split a "tag=value; tag=value" record into an object keyed by lowercase tag
 const parseTags = (record: string): Record<string, string | undefined> =>
@@ -58,6 +65,8 @@ export const checkSpf = (d: MailData): Result => {
       detail: '多条记录会导致 SPF 错误，应合并为一条 v=spf1 记录',
     };
   }
+  if (d.spfLookups === null)
+    return { severity: 'info', title: '已发现 SPF 记录，关联域名查询未完成' };
   if ((d.spfLookups ?? 0) > 10) {
     return {
       severity: 'issue',
@@ -96,7 +105,13 @@ export const checkDmarc = (d: MailData): Result => {
   const tag = d.dmarcDomain && tags.sp ? 'sp' : 'p';
   const policy = tags[tag]?.toLowerCase();
   const from = d.dmarcDomain ? `（来自 ${d.dmarcDomain}）` : '';
-  const percent = tags.pct ? Number(tags.pct) : 100;
+  if (!policy || !['none', 'quarantine', 'reject'].includes(policy)) {
+    return {
+      severity: 'issue',
+      title: '无法识别 DMARC 处理策略',
+      detail: '请核对策略字段及记录格式。',
+    };
+  }
   if (!enforced(policy)) {
     const next = `设置 ${tag}=quarantine 或 ${tag}=reject`;
     return {
@@ -107,11 +122,18 @@ export const checkDmarc = (d: MailData): Result => {
         : `未通过 DMARC 的邮件仍可投递，且未设置报告接收地址；可添加 rua=mailto:<address>，核对报告后再${next}`,
     };
   }
-  if (percent < 100) {
+  if (tags.t?.toLowerCase() === 'y') {
     return {
-      severity: 'warning',
-      title: `DMARC 策略仅覆盖 ${percent}% 的验证失败邮件${from}`,
-      detail: '可将 pct 调整为 100 或移除此参数，使策略覆盖所有验证失败邮件',
+      severity: 'info',
+      title: `DMARC 声明测试模式${from}`,
+      detail: '请结合收件方的验证报告确认处理结果。',
+    };
+  }
+  if (tags.pct !== undefined) {
+    return {
+      severity: 'info',
+      title: `DMARC 策略为 ${policy}${from}，含旧版 pct 字段`,
+      detail: '新版规范已移除 pct，不能根据该数字推断实际执行比例。',
     };
   }
   return { severity: 'pass', title: `DMARC 策略：${policy}${from}` };
@@ -134,6 +156,13 @@ export const checkDkim = (d: MailData): Result => {
   const names = (list: DkimKey[]) => list.map((key) => key.selector).join(', ');
   const weak = keys.filter((key) => key.bits && key.bits < 1024);
   const short = keys.filter((key) => key.bits === 1024);
+  if (!keys.length && d.dkimFailed) {
+    return {
+      severity: 'info',
+      title: 'DKIM 查询未完成',
+      detail: '部分选择器查询失败，暂不能确认是否已发布公钥。',
+    };
+  }
   if (!keys.length && sendsNoMail(d)) {
     return { severity: 'pass', title: '此域名声明不发送邮件，无需 DKIM' };
   }
@@ -177,6 +206,7 @@ export const checkMtaSts = (d: MailData): Result | null => {
   const hosts = mxHosts(d);
   const policy = d.mtaSts;
   if (!hosts.length) return null;
+  if (policy === null) return { severity: 'info', title: 'MTA-STS 查询未完成' };
   if (!policy) {
     return {
       severity: 'info',
@@ -211,6 +241,7 @@ export const checkMtaSts = (d: MailData): Result | null => {
 };
 
 export const checkTlsRpt = (d: MailData): Result | null => {
+  if (d.tlsRptFailed) return { severity: 'info', title: 'TLS-RPT 查询未完成' };
   if (!d.mtaSts && !d.dane?.length) return null;
   if (findRecords(d.txtRecords, 'v=TLSRPTv1').length) {
     return { severity: 'pass', title: '已配置 TLS-RPT 报告' };
@@ -224,6 +255,11 @@ export const checkTlsRpt = (d: MailData): Result | null => {
 
 const checkDane = (d: MailData): Result | null => {
   const hosts = mxHosts(d);
+  if (d.daneIncomplete)
+    return {
+      severity: 'info',
+      title: `DANE 查询未完成，已确认 ${d.dane?.length ?? 0} 个 MX 主机有签名记录`,
+    };
   if (!d.dane?.length) return null;
   return {
     severity: 'pass',

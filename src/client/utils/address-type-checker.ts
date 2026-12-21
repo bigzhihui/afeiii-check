@@ -43,11 +43,86 @@ export const determineAddressType = (address: string | undefined): AddressType =
   return 'err';
 };
 
-// Strip protocol and path/query/hash so the route param stays a bare host
-export const normalizeAddress = (input: string | undefined): string => {
-  if (!input) return '';
-  let s = input.trim().replace(/^https?:\/\//i, '');
-  const stop = s.search(/[/?#\s]/);
-  if (stop !== -1) s = s.slice(0, stop);
-  return s;
+// Keep the existing host-only results route. Extra page details stay out of page requests.
+const pageCategories = ['seo', 'security', 'server', 'performance', 'privacy'];
+const pageChecks = [
+  'check',
+  ...pageCategories,
+  'redirects',
+  'social-tags',
+  'robots-txt',
+  'sitemap',
+  'status',
+  'headers',
+  'linked-pages',
+  'http-security',
+  'cookies',
+  'hsts',
+];
+const domainChecks = [
+  'domain',
+  'email',
+  'get-ip',
+  'mail-config',
+  'txt-records',
+  'caa-records',
+  'dns-server',
+  'security-txt',
+];
+const hostChecks = ['dns', 'ssl', ...domainChecks];
+
+export const scanRoute = (input: string, tool: string): string => {
+  const raw = input.trim();
+  if (!raw) return '';
+  if (!pageChecks.includes(tool) && !hostChecks.includes(tool)) return '';
+  try {
+    const u = new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`);
+    if (
+      !['http:', 'https:'].includes(u.protocol) ||
+      u.username ||
+      u.password ||
+      (u.port && !['80', '443'].includes(u.port)) ||
+      /[\\\s]/.test(raw)
+    )
+      return '';
+    // All enabled jobs expect a DNS name, even when a page URL is supplied.
+    const name = u.hostname.replace(/\.$/, '');
+    if (
+      !name.includes('.') ||
+      isIpV4(name) ||
+      !name.split('.').every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label))
+    )
+      return '';
+    u.hash = '';
+    if (tool === 'hsts') u.protocol = 'https:';
+    if (tool === 'sitemap') {
+      u.pathname = '/';
+      u.search = '';
+    }
+    if (u.href.length > 2048) return '';
+    if (!pageChecks.includes(tool)) return `/${tool}/${u.hostname}`;
+    const detail = u.href === `https://${u.host}/` ? '' : '#url=' + encodeURIComponent(u.href);
+    return `/${tool}/${u.host}${detail}`;
+  } catch {
+    return '';
+  }
+};
+
+export const scanAddress = (tool: string, host: string, hash: string) => {
+  if (!pageChecks.includes(tool) || !hash.startsWith('#url=')) {
+    return scanRoute(host, tool) === '/' + tool + '/' + host.toLowerCase() ? host : '';
+  }
+  const raw = new URLSearchParams(hash.slice(1)).get('url') || '';
+  // A pasted fragment must describe the very same site as the visible route.
+  return scanRoute(raw, tool) === `/${tool}/${host}${hash}` ? raw : '';
+};
+
+// A mixed report should never send a page's query string to DNS or certificate checks.
+export const jobAddress = (address: string, job: string) => {
+  if (!address.includes('://')) return address;
+  const url = new URL(address);
+  if (hostChecks.includes(job)) return url.hostname;
+  if (job === 'sitemap') return url.origin + '/';
+  if (job === 'hsts') url.protocol = 'https:';
+  return url.href;
 };

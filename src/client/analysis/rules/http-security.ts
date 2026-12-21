@@ -1,3 +1,4 @@
+import { parseHsts } from '../../../../api/_common/hsts.js';
 import type { Analyzer, Result } from '../types';
 
 const CRITICAL: Record<string, string> = {
@@ -99,14 +100,18 @@ const badValue = (label: string, value: string, detail: string): Result[] => [
 // Problems with a header's value, for headers that only work with certain values
 const checkValue: Record<string, (value: string) => Result[]> = {
   contentSecurityPolicy: checkCsp,
-  strictTransportPolicy: (value) =>
-    Number(/max-age\s*=\s*"?(\d+)/i.exec(value)?.[1]) > 0
+  strictTransportPolicy: (value) => {
+    const { valid, maxAge } = parseHsts(value);
+    return valid && maxAge > 0
       ? []
       : badValue(
           'Strict-Transport-Security',
           value,
-          '浏览器按 max-age 指定的秒数强制使用 HTTPS；未设置或设为 0 会关闭 HSTS',
-        ),
+          valid
+            ? 'max-age 为 0，表示移除当前主机的动态策略。'
+            : '请核对 max-age 的秒数和重复指令。',
+        );
+  },
   xContentTypeOptions: (value) =>
     /^\s*nosniff\s*(,|$)/i.test(value)
       ? []
@@ -144,8 +149,14 @@ const checkValue: Record<string, (value: string) => Result[]> = {
 // Findings for one header, from whether it's set and what it's set to
 export const checkHeader = (d: any, key: string): Result[] => {
   const label = HEADERS[key as keyof typeof HEADERS];
+  if (key === 'contentSecurityPolicy' && !d[key] && d.reportOnly) {
+    return [{ severity: 'warning', title: '仅发现 CSP 报告策略，未发现强制执行的 CSP' }];
+  }
+  if (key === 'strictTransportPolicy' && d.pageUrl?.startsWith('http:')) {
+    return [{ severity: 'info', title: '最终页面使用 HTTP，无法据此确认 HTTPS 的 HSTS 设置' }];
+  }
   if (key === 'xFrameOptions' && hasFrameAncestors(d)) {
-    return [{ severity: 'pass', title: '已通过 CSP frame-ancestors 限制页面嵌入' }];
+    return [{ severity: 'info', title: '已声明 CSP frame-ancestors，页面嵌入范围由其取值决定' }];
   }
   if (d[key]) {
     const problems = checkValue[key]?.(String(d[key])) || [];
@@ -174,6 +185,14 @@ export const checkHeader = (d: any, key: string): Result[] => {
 };
 
 // Flag missing headers, and values that weaken them
-const httpSecurity: Analyzer = (d) => Object.keys(HEADERS).flatMap((key) => checkHeader(d, key));
+const httpSecurity: Analyzer = (d) =>
+  d.statusCode >= 400
+    ? [
+        {
+          severity: 'info',
+          title: `当前是 HTTP ${d.statusCode} 错误响应，不能代表正常页面的安全头`,
+        },
+      ]
+    : Object.keys(HEADERS).flatMap((key) => checkHeader(d, key));
 
 export default httpSecurity;

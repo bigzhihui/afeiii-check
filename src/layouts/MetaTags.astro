@@ -1,4 +1,6 @@
 ---
+import { isIndexablePage } from '@/data/indexing.mjs';
+
 interface Props {
   title?: string;
   description?: string;
@@ -39,7 +41,10 @@ const pageKeywords = keywords ?? siteInfo.keywords;
 
 const { site, author, analytics, themeColor } = siteInfo;
 const pagePath = Astro.url.pathname.replace(/\/$/, '') || '/';
-const canonical = new URL(pagePath === '/check' ? '/' : pagePath, site).href;
+const canonical = new URL(pagePath, site).href;
+const robots = Astro.params.target
+  ? 'noindex, nofollow'
+  : isIndexablePage(pagePath) ? 'index, follow' : 'noindex, follow';
 const ogImage = `${site}/banner.png`;
 
 // Given a map of breadcrumbs, return the JSON-LD for the BreadcrumbList schema
@@ -72,7 +77,7 @@ const makeBreadcrumbs = () => {
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <meta name="generator" content={Astro.generator} />
-<meta name="robots" content={Astro.params.target ? 'noindex, nofollow' : 'index, follow'} />
+<meta name="robots" content={robots} />
 
 <!-- Icons and colors -->
 <link rel="icon" type="image/svg+xml" href="/favicon.svg" />

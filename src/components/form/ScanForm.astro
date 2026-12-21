@@ -2,7 +2,7 @@
 import AnimatedInput from '@components/form/AnimatedInput.astro';
 import AnimatedButton from '@components/form/AnimatedButton.astro';
 import Icon from '@components/molecules/Icon.svelte';
-import { categories, categoryIds } from '@/data/categories';
+import { categories, categoryIds, isCategory } from '@/data/categories';
 
 interface Props {
   tool?: string;
@@ -17,7 +17,7 @@ const { tool, label, buttonLabel = '开始检测', showCategories = false } = As
 <form class="scan-form" action="/check" autocomplete="off" data-tool={tool}>
   <label for="url-input">{label}</label>
   <div class="controls">
-    <AnimatedInput />
+    <AnimatedInput example={tool && isCategory(tool) ? categories[tool].placeholder : undefined} />
     <AnimatedButton label={buttonLabel}>
       {showCategories && (
         <button
@@ -45,22 +45,40 @@ const { tool, label, buttonLabel = '开始检测', showCategories = false } = As
 </form>
 
 <script>
-  import { normalizeAddress } from '../../client/utils/address-type-checker';
+  import { scanRoute } from '../../client/utils/address-type-checker';
 
   // Send the visitor straight to the results page, keeping any category or check filter
   const scan = (form: HTMLFormElement, event: SubmitEvent) => {
     event.preventDefault();
     const input = form.querySelector<HTMLInputElement>('input[name="url"]');
-    const target = normalizeAddress(input?.value);
-    if (!target) return;
-    const tool = (event.submitter as HTMLButtonElement | null)?.value || form.dataset.tool;
-    window.location.href = `/${tool || 'check'}/${target}`;
+    if (!input) return;
+    const tool = (event.submitter as HTMLButtonElement | null)?.value || form.dataset.tool || 'check';
+    const route = scanRoute(input.value, tool);
+    if (!route) {
+      input.setCustomValidity(
+        ['mail-config', 'email'].includes(tool) ? '请填写邮箱 @ 后面的域名，例如 example.com。' :
+        ['txt-records','caa-records','dns-server','security-txt','domain'].includes(tool) ? '请输入完整公网域名，例如 example.com，不要填写 IP、邮箱或通配符。' :
+        tool === 'get-ip' ? '请输入要解析的公网域名，例如 www.example.com。' :
+        '请输入公网域名或带域名的 HTTP / HTTPS 网址，不接受 IP 地址、账号或密码。'
+      );
+      input.reportValidity();
+      return;
+    }
+    if (route.split('#')[0] === window.location.pathname) {
+      // Two pages on the same host can differ only by fragment. Start fresh in either case.
+      if (route !== window.location.pathname + window.location.hash) history.pushState(null, '', route);
+      window.location.reload();
+      return;
+    }
+    window.location.href = route;
   };
 
   document.addEventListener('astro:page-load', () => {
     document.querySelectorAll<HTMLFormElement>('form.scan-form').forEach((form) => {
       if (form.dataset.bound) return;
       form.dataset.bound = 'true';
+      const input = form.querySelector<HTMLInputElement>('input[name="url"]');
+      input?.addEventListener('input', () => input.setCustomValidity(''));
       form.addEventListener('submit', (event) => scan(form, event));
     });
   });

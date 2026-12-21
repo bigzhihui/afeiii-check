@@ -1,44 +1,33 @@
 import middleware from './_common/middleware.js';
-import { httpGet, isBotCheck, BOT_CHECK_ERROR } from './_common/http.js';
+import { httpGet, isBotCheck } from './_common/http.js';
+import { parseHsts } from './_common/hsts.js';
 
-// One year, the shortest max-age the HSTS preload list accepts
-const MIN_MAX_AGE = 31536000;
-
-const verdict = (message, compatible = false, hstsHeader = null) => ({
-  message,
-  compatible,
-  hstsHeader,
-});
-
-const evaluate = (header) => {
-  if (!header) return verdict('网站未返回 HSTS 响应头。');
-  const lower = header.toLowerCase();
-  const maxAge = Number(/max-age\s*=\s*"?(\d+)/.exec(lower)?.[1] || 0);
-  if (maxAge < MIN_MAX_AGE)
-    return verdict(
-      `HSTS 有效期为 ${maxAge} 秒，低于预加载要求的 ${MIN_MAX_AGE} 秒。`,
-      false,
-      header,
-    );
-  if (!lower.includes('includesubdomains'))
-    return verdict('HSTS 未包含 includeSubDomains，策略未覆盖所有子域名。', false, header);
-  if (!lower.includes('preload')) return verdict('HSTS 未包含 preload 预加载指令。', false, header);
-  return verdict('网站配置符合 HSTS 预加载要求。', true, header);
+const describe = (header, policy) => {
+  if (!header) return '这次 HTTPS 响应未返回 HSTS 标头。';
+  if (!policy.valid) return '无法识别有效的 HSTS 策略，请检查 max-age 和重复指令。';
+  if (!policy.maxAge) return 'max-age 为 0，指示浏览器移除此主机的动态 HSTS 策略。';
+  return policy.compatible
+    ? '标头包含预加载所需的三项声明，未核实是否已加入预加载列表。'
+    : '当前响应声明了 HSTS。是否申请预加载需另行评估。';
 };
-
-// Read HSTS from the first HTTPS response, without following redirects, unless a bot check hid it
 const hstsHandler = async (url) => {
   try {
     const target = new URL(url);
     target.protocol = 'https:';
     const response = await httpGet(target.href, { redirect: 'manual', validateStatus: () => true });
-    const header = response.headers['strict-transport-security'];
-    if (!header && isBotCheck(response)) return BOT_CHECK_ERROR;
-    return evaluate(header);
-  } catch (error) {
-    return { error: `HSTS 检测失败：${error.code || error.message}` };
+    if (isBotCheck(response)) return { error: '目标返回验证页，无法确认原页面的 HSTS 设置。' };
+    const hstsHeader = response.headers['strict-transport-security'] || null;
+    const policy = parseHsts(hstsHeader || '');
+    return {
+      pageUrl: target.href,
+      statusCode: response.status,
+      hstsHeader,
+      compatible: policy.compatible,
+      message: describe(hstsHeader, policy),
+    };
+  } catch {
+    return { error: '未能取得首次 HTTPS 响应，请核对网址和证书。' };
   }
 };
-
 export const handler = middleware(hstsHandler);
 export default handler;

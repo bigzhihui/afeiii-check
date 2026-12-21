@@ -44,6 +44,9 @@ const SslCertCard = (props: { data: any; title: string; actionButtons: any }): J
     sslCert;
   const key = describeKey(sslCert);
   const days = lifetime(sslCert);
+  const left = Date.parse(valid_to) - Date.now();
+  const remaining =
+    left <= 0 ? '已过期' : left < 86400000 ? '不足 1 天' : `${Math.floor(left / 86400000)} 天`;
   const altNames = (sslCert.subjectaltname || '')
     .split(', ')
     .map((name: string) => name.replace(/^[^:]+:/, ''))
@@ -56,7 +59,7 @@ const SslCertCard = (props: { data: any; title: string; actionButtons: any }): J
         <Row
           lbl="是否受信任"
           val={sslCert.isValid}
-          no={`否（${sslCert.authError}）`}
+          no={`否（${REASONS[sslCert.authError] || sslCert.authError || '证书验证失败'}）`}
           reason={REASONS[sslCert.authError]}
           term="certificate-trust"
         />
@@ -71,7 +74,8 @@ const SslCertCard = (props: { data: any; title: string; actionButtons: any }): J
         />
       )}
       {valid_from && <Row lbl="签发日期" val={valid_from} />}
-      {days > 0 && <Row lbl="有效天数" val={`${days} 天`} />}
+      {Number.isFinite(left) && <Row lbl="距离到期" val={remaining} />}
+      {days > 0 && <Row lbl="证书总有效期" val={`${days} 天`} />}
       {serialNumber && <Row lbl="序列号" val={serialNumber} />}
       {fingerprint && <Row lbl="证书指纹" val={fingerprint} />}
       {altNames.length > 0 && (

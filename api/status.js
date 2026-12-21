@@ -45,19 +45,26 @@ const timeRequest = (url) =>
   });
 
 const statusHandler = async (url) => {
-  const { status, marks } = await timeRequest(url);
-  if (status < 200 || status >= 400) {
-    throw new Error(`Received non-success response code: ${status}`);
+  let result;
+  try {
+    result = await timeRequest(url);
+  } catch (error) {
+    return {
+      error: /timed.out/i.test(error.message)
+        ? '等待网站响应超时，请稍后重试。'
+        : '未能完成请求，请检查网址、连接或 HTTPS 证书。',
+    };
   }
+  const { status, marks } = result;
   const { dns = 0, connect, tls = connect, firstByte, done } = marks;
   return {
-    isUp: true,
+    isUp: status >= 200 && status < 400,
     responseCode: status,
     responseTime: done,
     timings: {
       dns,
       connect: connect - dns,
-      tls: tls - connect,
+      tls: marks.tls === undefined ? null : tls - connect,
       wait: firstByte - tls,
       download: done - firstByte,
     },

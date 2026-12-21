@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'astro/config';
 import { loadEnv } from 'vite';
+import { isIndexablePage } from './src/data/indexing.mjs';
 
 // Integrations
 import svelte from '@astrojs/svelte';
@@ -63,10 +64,7 @@ const integrations = [
   svelte(),
   react(),
   sitemap({
-    filter: (page) =>
-      !['/account', '/glossary', '/self-hosted-setup', '/web-check-api'].some((path) =>
-        page.includes(path),
-      ),
+    filter: (page) => isIndexablePage(new URL(page).pathname),
     serialize: dropTrailingSlash,
   }),
   separateBuildCache,

@@ -4,164 +4,112 @@ export interface Category {
   title: string;
   description: string;
   keywords: string;
-  heading: [string, string, string];
+  heading: [string, string];
   tagline: string;
-  why: [string, string];
+  input: string;
+  placeholder: string;
 }
 
 const all = {
   security: {
-    label: 'Security',
+    label: '网站安全',
     icon: 'shield',
-    title: 'Website Security Check',
+    title: 'HTTPS 上线检查与网站安全配置核对',
     description:
-      "Check any website's TLS certificates, HTTP security headers, cookie flags, " +
-      'DNSSEC, open ports and threat-list status.',
-    keywords: 'website security check, ssl checker, http headers, security scanner, dnssec',
-    heading: ['Website', 'security', 'check'],
-    tagline:
-      'Certificates, headers, cookie flags and open ports, read the way an outsider reads them.',
-    why: [
-      "Most of a site's security posture is public. Certificates, response headers, cookie " +
-        'flags and listening ports get handed to anyone who asks, including whoever is working ' +
-        "out whether you're worth the effort.",
-      "None of it needs access to the site. That's rather the point: if you can see it from " +
-        'here, so can everybody else.',
-    ],
+      '上线或续签证书后，按主机和页面核对证书覆盖、CAA 授权、HSTS、安全响应头、Cookie 属性和安全联系文件。',
+    keywords: 'HTTPS 上线检查,证书续签,安全响应头,HSTS',
+    heading: ['HTTPS 上线', '检查'],
+    tagline: '证书刚换好，浏览器访问首页正常。旧入口、登录页和其他子域也用了预期的配置吗？',
+    input: '输入要复查的公开页面网址',
+    placeholder: 'example.com/login',
   },
   seo: {
-    label: 'SEO',
+    label: '搜索优化',
     icon: 'search',
-    title: 'Website SEO Check',
+    title: '网页收录排查与 SEO 抓取检查',
     description:
-      "Check any website's crawl rules, sitemap, canonical and social tags, redirect " +
-      'chains, global ranking and archived history.',
-    keywords: 'seo checker, robots.txt, sitemap, open graph tags, site ranking, crawl rules',
-    heading: ['Website', 'SEO', 'check'],
-    tagline: 'Read a site the way a crawler does, rather than the way your browser renders it.',
-    why: [
-      'Crawlers see a different page than visitors do. Robots rules, canonical tags, sitemap ' +
-        'entries and Open Graph markup never render on screen, so a mistake in any of them can ' +
-        'sit there for months without anyone noticing.',
-      'This is the layer where "it looks fine to me" stops counting as evidence.',
-    ],
+      '从未收录的具体网址出发，核对跳转、robots.txt、页面索引指令和规范网址，再从站点地图与站内链接检查发现路径。',
+    keywords: '网页未收录,搜索抓取,规范网址,站点地图,内链',
+    heading: ['网页收录', '排查'],
+    tagline:
+      '新文章已经发布，搜索结果里却只看得到首页。先确认搜索引擎能从哪里发现文章，再核对文章实际返回的内容。',
+    input: '输入尚未收录的完整页面网址',
+    placeholder: 'example.com/post',
   },
   server: {
-    label: 'Server',
+    label: '网站服务',
     icon: 'server',
-    title: 'Web Server Check',
+    title: '网站打不开？检查 HTTPS 连接与 HTTP 响应',
     description:
-      'Check where any website is hosted, what software it runs, which ports are open, ' +
-      'and the network route packets take to reach it.',
-    keywords: 'server checker, ip lookup, open ports, tech stack detection, traceroute, hosting',
-    heading: ['Web', 'server', 'check'],
-    tagline: "Find out who actually hosts a site, and what's running on the machine.",
-    why: [
-      'A domain is only the front door. Behind it is a machine somewhere physical, running an ' +
-        'operating system and a web server, with some set of ports listening and a specific ' +
-        'route that packets take to get there.',
-      'You can work most of that out from the outside, and it usually says more about who runs ' +
-        'a site than the page itself ever will.',
-    ],
+      '区分证书连接失败、HTTP 错误和内容返回异常。对照首次响应与最终响应头，定位网站打不开、打开错页的原因。',
+    keywords: '网站打不开,HTTP 错误,证书连接,响应内容类型',
+    heading: ['网站访问', '故障排查'],
+    tagline:
+      '同一个域名下，有的页面能打开，有的却报错。把出问题的地址和正常页面分开测，先确定请求停在哪一步。',
+    input: '输入打不开或返回异常的页面网址',
+    placeholder: 'example.com/help',
   },
   domain: {
-    label: 'Domain',
+    label: '域名与 DNS',
     icon: 'globe',
-    title: 'Domain & DNS Lookup',
+    title: '域名迁移与 DNS 解析核对',
     description:
-      'Look up WHOIS registration, DNS and TXT records, nameservers, DNSSEC and ' +
-      'subdomains for any domain name.',
-    keywords: 'domain lookup, whois, dns records, nameservers, subdomain finder, dnssec',
-    heading: ['Domain', 'name', 'lookup'],
+      '换主机或更换 DNS 服务商时，核对权威区域、主机记录和实际解析地址，再确认验证文本与证书签发授权是否一起迁移。',
+    keywords: '域名迁移,DNS 托管,解析不一致,名称服务器',
+    heading: ['域名迁移与', 'DNS 核对'],
     tagline:
-      "Registration records, DNS, and every subdomain that's turned up in a public certificate.",
-    why: [
-      'Every domain leaves a paper trail: who registered it and when, which nameservers answer ' +
-        'for it, what it publishes in TXT records, and which subdomains have appeared in public ' +
-        'Certificate Transparency logs.',
-      'Registration dates and shared nameservers are how you tell a fifteen-year-old business ' +
-        'from something set up last Tuesday.',
-    ],
+      '改了记录，访问时却还是旧站。先查这个名字由谁管理，再看它指向哪里。根域名和 www 要分别核对。',
+    input: '输入迁移的域名，保留实际使用的子域',
+    placeholder: 'www.example.com',
   },
   email: {
-    label: 'Email',
+    label: '邮件配置',
     icon: 'envelope',
-    title: 'Email Configuration Check',
+    title: '企业邮箱收发异常与域名配置排查',
     description:
-      "Check a domain's MX routing, SPF, DKIM and DMARC policies, TXT records, and " +
-      'whether filtering resolvers block it.',
-    keywords: 'email configuration check, spf, dkim, dmarc, mx records, mail blocklist',
-    heading: ['Email', 'configuration', 'check'],
-    tagline: 'Whether a domain can send mail that arrives, and whether anyone else can send as it.',
-    why: [
-      'Deliverability comes down to records the domain publishes. MX says where mail goes. SPF, ' +
-        'DKIM and DMARC are how a receiving server decides a message really came from you.',
-      'Get them wrong and two things happen at once: your own mail starts landing in spam, and ' +
-        'forging your address becomes trivial.',
-    ],
+      '从收不到邮件、发信退回或域名验证未通过三种情况入手，核对 MX 路由、邮件身份验证和服务商要求的 TXT 文本。',
+    keywords: '邮箱收不到邮件,发信退回,邮件域名验证,MX 记录',
+    heading: ['邮箱收发', '异常排查'],
+    tagline:
+      '能收信却发不出去，和外部邮件送不进来，要查的记录不同。先分清方向，再对照服务商的设置。',
+    input: '只填邮箱 @ 后面的域名',
+    placeholder: 'example.com',
   },
   performance: {
-    label: 'Performance',
+    label: '响应与耗时',
     icon: 'gauge',
-    title: 'Website Performance Check',
+    title: '网站打开慢？分析跳转次数与首次响应耗时',
     description:
-      'Measure any page with Lighthouse, and check its redirect chain, server response ' +
-      'time and estimated carbon footprint.',
-    keywords: 'website performance check, page speed, lighthouse, redirect chain, carbon footprint',
-    heading: ['Website', 'performance', 'check'],
-    tagline: 'How long a page takes to arrive, and what it costs on the way.',
-    why: [
-      'Speed is cumulative. Every redirect hop, every slow first byte and every oversized asset ' +
-        'is paid for by the visitor, on their connection and their device rather than yours.',
-      'The carbon estimate is the same numbers read a different way: bytes shipped, multiplied ' +
-        'by everyone who ever loads the page.',
-    ],
+      '比较入口和最终页面的响应时间，分清多次跳转、连接建立、等待首字节与正文下载造成的延迟。',
+    keywords: '网站打开慢,首字节等待,跳转耗时,响应时间',
+    heading: ['网站访问', '耗时分析'],
+    tagline:
+      '短链接点开很慢，直接打开文章却很快。先找出两个入口分别经过哪些地址，再把每一跳的时间拆开看。',
+    input: '输入访问时使用的原始链接，保留 HTTP 或 HTTPS',
+    placeholder: 'http://example.com/go',
   },
   privacy: {
-    label: 'Privacy',
+    label: '隐私配置',
     icon: 'fingerprint',
-    title: 'Website Privacy Check',
+    title: '网站首次访问隐私检查与 Cookie 留存核对',
     description:
-      'Check the cookies a website sets on arrival, the third-party technology it ' +
-      'loads, its WHOIS exposure and its threat-list status.',
-    keywords: 'website privacy check, cookie checker, tracker detection, whois privacy',
-    heading: ['Website', 'privacy', 'check'],
-    tagline: "What a site sets, loads and passes on before you've agreed to anything.",
-    why: [
-      'By the time a page has finished loading, most sites have set cookies, pulled in ' +
-        'third-party scripts and told several other companies that the visit happened.',
-      'The domain leaks in the other direction too. WHOIS privacy is either switched on or it ' +
-        "isn't, and the answer is public either way.",
-    ],
+      '对比首次响应和检测浏览器加载后保留的 Cookie，按名称、域名和路径核对访客在未登录时看到的设置与隐私说明。',
+    keywords: '首次访问隐私检查,访客 Cookie,登录前 Cookie,隐私说明核对',
+    heading: ['首次访问', '隐私检查'],
+    tagline:
+      '隐私说明写了哪些用途，访客刚打开页面时又留下了什么？先记下未登录时的情况，再单独验证用户做出选择后的变化。',
+    input: '输入访客第一次打开的公开网址',
+    placeholder: 'example.com/start',
   },
 } satisfies Record<string, Category>;
 
 export type CategoryId = keyof typeof all;
 
-const localized: Record<string, [string, string, string]> = {
-  security: ['网站安全', '网站安全配置检测', '查看 SSL 证书、HTTP 安全头、Cookie 与 HTTPS 配置。'],
-  seo: ['搜索优化', '网站 SEO 配置检测', '查看 robots.txt、站点地图、跳转与页面分享标签。'],
-  server: ['网站服务', '网站服务检测', '查看网站解析、响应头、响应状态与跳转。'],
-  domain: ['域名与 DNS', '域名与 DNS 查询', '查看 DNS、TXT、CAA 记录与权威名称服务器。'],
-  email: ['邮件配置', '域名邮件配置检测', '查看 MX、SPF、DKIM 与 DMARC 等公开邮件配置。'],
-  performance: ['响应与耗时', '网站响应检测', '查看网站状态、响应耗时与跳转路径。'],
-  privacy: ['隐私配置', '网站隐私配置检测', '查看 Cookie、安全属性及页面公开链接。'],
-};
-for (const [id, text] of Object.entries(localized)) {
-  Object.assign(all[id as CategoryId], {
-    label: text[0],
-    title: text[1],
-    description: text[2],
-    heading: [text[0], '在线', '检测'],
-    tagline: text[2],
-    why: [text[2], '结果来自检测时可访问的公开信息，需结合网站预期配置和网络情况判断。'],
-  });
-}
 export const categories: Record<CategoryId, Category> = all;
 
 export const categoryIds = Object.keys(all) as CategoryId[];
 
-export const toolName = (category: CategoryId): string => `${all[category].label}检测`;
+export const toolName = (category: CategoryId): string => all[category].heading.join('');
 
 export const isCategory = (value: string): value is CategoryId =>
   (categoryIds as string[]).includes(value);

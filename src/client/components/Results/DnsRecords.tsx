@@ -13,6 +13,8 @@ const DnsRecordsCard = (props: { data: any; title: string; actionButtons: any })
   const soa = dns.SOA ? [`${dns.SOA.nsname} (${dns.SOA.hostmaster})`] : [];
   return (
     <Card heading={props.title} actionButtons={props.actionButtons} styles={styles}>
+      {!!dns.failed?.length && <Row lbl="查询失败，请重试" plaintext={dns.failed.join('、')} />}
+      {!!dns.missing?.length && <Row lbl="本次未查到记录" plaintext={dns.missing.join('、')} />}
       {dns.A?.length > 0 && <ListRow title="A" list={dns.A} />}
       {dns.AAAA?.length > 0 && <ListRow title="AAAA" list={dns.AAAA} />}
       {mx.length > 0 && <ListRow title="MX" list={mx} />}

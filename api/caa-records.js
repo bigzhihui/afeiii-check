@@ -2,7 +2,6 @@ import dns from 'dns/promises';
 import net from 'net';
 import middleware from './_common/middleware.js';
 import { parseTarget } from './_common/parse-target.js';
-import { upstreamError } from './_common/upstream.js';
 
 // Query CAA, returning [] when the name has none, and throwing on lookup failures
 const safeCaa = (name) =>
@@ -20,17 +19,17 @@ const toRecord = ({ critical, type, ...property }) => {
 const caaHandler = async (url) => {
   const { hostname } = parseTarget(url);
   if (net.isIP(hostname)) {
-    return { skipped: 'CAA records apply to domains, not IP addresses' };
+    return { skipped: '请填写域名，IP 地址没有 CAA 策略。' };
   }
   const labels = hostname.split('.').filter(Boolean);
   try {
     for (const domain of labels.map((_, i) => labels.slice(i).join('.'))) {
       const records = await safeCaa(domain);
-      if (records.length) return { domain, records: records.map(toRecord) };
+      if (records.length) return { hostname, domain, records: records.map(toRecord) };
     }
-    return { domain: hostname, records: [] };
-  } catch (error) {
-    return upstreamError(error, 'CAA lookup');
+    return { hostname, domain: hostname, records: [] };
+  } catch {
+    return { error: 'CAA 查询未完成，暂时无法判断签发限制。' };
   }
 };
 

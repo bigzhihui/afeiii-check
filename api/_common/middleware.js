@@ -2,11 +2,11 @@ import { bracketIPv6 } from './parse-target.js';
 import { shouldSkip } from './check-skipper.js';
 
 const normalizeUrl = (url) => {
-  const withScheme = url.startsWith('http') ? url : `https://${url}`;
+  const withScheme = /^https?:\/\//i.test(url) ? url : `https://${url}`;
   return bracketIPv6(withScheme);
 };
 
-const TIMEOUT = parseInt(process.env.PUBLIC_API_TIMEOUT_LIMIT || '40000', 10);
+export const TIMEOUT = parseInt(process.env.PUBLIC_API_TIMEOUT_LIMIT || '40000', 10);
 
 // If present, set CORS allowed origins for responses
 const ALLOWED_ORIGINS = process.env.API_CORS_ORIGIN || '*';

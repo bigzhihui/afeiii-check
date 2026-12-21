@@ -1,26 +1,28 @@
 import type { Check } from '.';
 
 export default {
-  title: 'CAA Records',
+  title: '域名 CAA 证书签发策略查询',
   categories: ['security', 'domain'],
-  summary: 'Which certificate authorities may issue certificates for the domain',
+  summary: '查找主机名或上级域名的 CAA 记录，分别解释普通证书与通配符证书的签发限制。',
   description:
-    'CAA records list the certificate authorities allowed to issue TLS certificates for a ' +
-    'domain, and every public CA must check them before issuing. The CA starts at the ' +
-    'hostname and works up through its parent domains, using the first set it finds, so ' +
-    'CAA on example.com also covers www.example.com. The records can also name an address ' +
-    'where CAs report requests that break the policy.',
-  use:
-    'Without CAA, any publicly trusted CA will issue a certificate for the domain, so an ' +
-    'attacker only needs to fool whichever one has the weakest checks. With it, the rest ' +
-    'refuse. The allowed list also shows which CAs the organisation gets its certificates from.',
+    '同一次续期中，普通证书和通配符证书可能使用不同的授权。申请 *.example.com 时，输入 example.com，再把申请平台提供的机构域名与结果逐项核对。',
+  use: '先看在哪一级查到记录。普通证书看 issue，通配符证书优先看 issuewild，缺少它时再看 issue。iodef 记录的是报告渠道，不用拿它和机构名称比较。',
+  example: {
+    question: '普通证书能续期，通配符证书也能用同一家吗？',
+    address: 'example.com',
+    output: 'issue　ca.example\nissuewild　;',
+    analysis:
+      '普通证书列出了 ca.example，通配符一栏单独声明了空的机构名。按这组示例，通配符证书没有获得签发授权。先确认是否确实需要通配符，再核对策略。',
+    limit:
+      '按输入名称逐级查找，找到第一组记录就停止。工具展示公开记录和参数，不代替证书机构的完整校验，也不能证明目前的证书由哪家机构签发。',
+  },
   resources: [
-    { title: 'RFC-8659 - CAA', link: 'https://datatracker.ietf.org/doc/html/rfc8659' },
-    { title: "CAA (via Let's Encrypt)", link: 'https://letsencrypt.org/docs/caa/' },
-    { title: 'CAA Record Generator (via SSLMate)', link: 'https://sslmate.com/caa/' },
-    { title: 'CAA Lookup (via MxToolbox)', link: 'https://mxtoolbox.com/CAALookup.aspx' },
+    { title: 'RFC 8659 · CAA 授权规则', link: 'https://datatracker.ietf.org/doc/html/rfc8659' },
+    { title: 'Let’s Encrypt · CAA 配置说明', link: 'https://letsencrypt.org/docs/caa/' },
+    { title: 'SSLMate · CAA 记录生成器', link: 'https://sslmate.com/caa/' },
+    { title: 'MXToolbox · CAA 记录查询', link: 'https://mxtoolbox.com/CAALookup.aspx' },
     {
-      title: 'DNS CAA - Wiki',
+      title: '维基百科 · 证书机构授权',
       link: 'https://en.wikipedia.org/wiki/DNS_Certification_Authority_Authorization',
     },
   ],

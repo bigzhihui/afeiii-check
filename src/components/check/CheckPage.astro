@@ -15,10 +15,6 @@ interface Props {
 const { check } = Astro.props;
 const info = checks[check];
 
-// Uncategorised checks fall back to a full report rather than a scoped one
-const scanCheck = info.categories.length ? check : undefined;
-const scanLabel = scanCheck ? `输入网址，检测${info.title}` : '输入网址，开始完整检测';
-
 // Resources are either a bare URL or a titled link
 const resources = info.resources.map((resource) =>
   typeof resource === 'string' ? { title: resource, link: resource } : resource,
@@ -28,6 +24,26 @@ const tags = info.categories.map((c) => ({ label: categories[c].label, href: `/$
 const labels = tags.map((tag) => tag.label);
 const keywords = [info.title, ...labels, 'website check'].join(', ').toLowerCase();
 
+const scanLabels: Partial<Record<CheckId, string>> = {
+  cookies: '输入要查看 Cookie 的公开页面网址',
+  'txt-records': '输入要查询的完整域名，例如 example.com',
+  'caa-records': '输入证书对应的域名，不带星号',
+  hsts: '输入页面网址，将检查首次 HTTPS 响应',
+  'dns-server': '输入要核对 DNS 托管的域名',
+  'security-txt': '输入网站域名，例如 www.example.com',
+  status: '输入要测量的完整网址',
+  headers: '输入要查看响应头的页面网址',
+  'linked-pages': '输入要统计链接的完整页面网址',
+  'get-ip': '输入要解析的域名，例如 www.example.com',
+  'http-security': '输入要检查安全头的页面网址',
+  'mail-config': '只填邮箱 @ 后的域名，例如 example.com',
+  dns: '输入要查询的域名',
+  ssl: '输入要检查的主机名',
+  sitemap: '输入网站地址',
+  redirects: '输入起始网址，保留 HTTP 或 HTTPS',
+  'robots-txt': '输入要核对抓取规则的完整网址',
+  'social-tags': '输入要检查的完整页面网址',
+};
 const related = relatedChecks(check);
 const terms = Object.entries(glossary).filter(([, term]) => term.check === check);
 ---
@@ -49,15 +65,30 @@ const terms = Object.entries(glossary).filter(([, term]) => term.check === check
     <h1>{info.title}</h1>
     <p class="summary">{info.summary}</p>
     <PillLinks links={tags} />
-    <ScanForm tool={scanCheck} label={scanLabel} />
+    <ScanForm tool={check} label={scanLabels[check] ?? `输入网址，检测${info.title}`} />
+    {info.example && (
+      <small>仅检测公网网站。请勿填写私人链接、登录凭据或带有令牌的网址。</small>
+    )}
   </section>
 
   <div class="body">
     <article>
       <h2>检测内容</h2>
       <p>{info.description}</p>
-      <h2>用途说明</h2>
+      <h2>{info.example ? '怎么看结果' : '用途说明'}</h2>
       <p>{info.use}</p>
+      {info.example && (
+        <>
+          <h2>{info.example.question}</h2>
+          <figure class="example">
+            <figcaption>模拟示例 · {info.example.address}</figcaption>
+            <pre><code>{info.example.output}</code></pre>
+          </figure>
+          <p>{info.example.analysis}</p>
+          <h2>检测范围与限制</h2>
+          <p>{info.example.limit}</p>
+        </>
+      )}
     </article>
 
     {terms.length > 0 && (
@@ -142,6 +173,28 @@ const terms = Object.entries(glossary).filter(([, term]) => term.check === check
   }
 
   article {
+    min-width: 0;
+    overflow-wrap: anywhere;
+
+    .example {
+      margin: 1rem 0;
+      padding: 1rem 1.25rem;
+      border-left: 3px solid var(--primary);
+      background: var(--background-raised);
+      border-radius: 0 0.6rem 0.6rem 0;
+
+      figcaption {
+        font-size: 0.9rem;
+        color: var(--primary);
+      }
+      pre {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        font-size: 0.95rem;
+        line-height: 1.75;
+        margin-bottom: 0;
+      }
+    }
     p {
       max-width: 68ch;
       line-height: 1.7;

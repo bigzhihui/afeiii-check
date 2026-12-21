@@ -1,5 +1,4 @@
 import type { Analyzer, Result } from '../types';
-import { daysUntil } from '../helpers';
 
 // A field's value, matching its name in any case, and ignoring numbers added to repeats
 export const getField = (fields: Record<string, string> = {}, name: string) =>
@@ -17,22 +16,35 @@ export const checkContact = (fields?: Record<string, string>): Result | null =>
 
 // A problem with the Expires field, when it's missing, past, or over a year ahead
 export const checkExpires = (fields?: Record<string, string>): Result | null => {
-  const days = daysUntil(getField(fields, 'expires'));
-  if (days === null) {
+  const raw = getField(fields, 'expires') || '';
+  if (Object.keys(fields || {}).filter((k) => /^expires\d*$/i.test(k)).length > 1) {
+    return { severity: 'warning', title: 'Expires 出现多次，请只保留一个到期时间' };
+  }
+  // Date.parse alone normalizes dates such as February 30 into March.
+  const date = new Date(raw.slice(0, 10) + 'T00:00:00Z');
+  const validDate =
+    Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === raw.slice(0, 10);
+  const timestamp =
+    validDate &&
+    /^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/i.test(raw)
+      ? Date.parse(raw)
+      : NaN;
+  const remaining = timestamp - Date.now();
+  if (!Number.isFinite(timestamp)) {
     return {
       severity: 'warning',
       title: 'security.txt 缺少有效的 Expires 到期日期',
-      detail: 'Expires 为必需字段，宜设置为未来一年以内的日期，例如 2027-01-01T00:00:00Z',
+      detail: '请填写含时区的完整日期和时间，建议在一年之内到期。',
     };
   }
-  if (days < 0) {
+  if (remaining <= 0) {
     return {
       severity: 'warning',
-      title: `security.txt 已过期 ${-days} 天`,
+      title: 'security.txt 已过期',
       detail: '文件已过期，请核对联系信息并更新 Expires 日期',
     };
   }
-  if (days > 366) {
+  if (remaining > 366 * 86400000) {
     return {
       severity: 'info',
       title: 'security.txt 的到期日期超过一年',
@@ -48,19 +60,24 @@ const securityTxt: Analyzer = (d) => {
     return [
       {
         severity: 'warning',
-        title: '未发布 security.txt',
+        title: '本次未从两个常用路径读到 security.txt',
         detail: '可在 /.well-known/security.txt 中提供安全问题的联系信息',
       },
     ];
   }
-  const out: ReturnType<Analyzer> = [{ severity: 'pass', title: '已发现 security.txt' }];
+  const out: ReturnType<Analyzer> = [
+    {
+      severity: 'info',
+      title: d.foundIn === '/security.txt' ? '仅在旧路径读到 security.txt' : '已发现 security.txt',
+    },
+  ];
   for (const check of [checkContact(d.fields), checkExpires(d.fields)]) {
     if (check) out.push(check);
   }
   if (!d.isPgpSigned) {
     out.push({
       severity: 'info',
-      title: 'security.txt 未使用 PGP 签名',
+      title: '未检测到完整的 PGP 签名标记',
       detail: 'PGP 签名可帮助研究人员验证文件真实性',
     });
   }

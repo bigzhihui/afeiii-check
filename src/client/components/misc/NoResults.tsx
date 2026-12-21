@@ -40,9 +40,14 @@ const Wrapper = styled(StyledCard)`
   }
 `;
 
-type Kind = 'unreachable' | 'invalid' | 'api-down' | 'disabled' | 'blocked';
+type Kind = 'check-error' | 'unreachable' | 'invalid' | 'api-down' | 'disabled' | 'blocked';
 
 const VARIANT: Record<Kind, { title: string; description: string; reasons: string[] }> = {
+  'check-error': {
+    title: '本次未能取得检测结果',
+    description: '请核对输入的地址和下方提示。',
+    reasons: [],
+  },
   unreachable: {
     title: '暂时无法访问该网站',
     description: '未能取得该网站的可用 IP 地址，检测未能完成',
@@ -103,7 +108,7 @@ const NoResults = ({ address, error, kind = 'unreachable' }: Props): JSX.Element
       </Heading>
       <p>{description}</p>
       <code className="target">{address}</code>
-      <p>可能的原因：</p>
+      {reasons.length > 0 && <p>可能的原因：</p>}
       <ul className="reasons">
         {reasons.map((r) => (
           <li key={r}>{r}</li>

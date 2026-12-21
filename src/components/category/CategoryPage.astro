@@ -1,10 +1,9 @@
 ---
 import PageLayout from '@layouts/Page.astro';
 import CategoryHero from '@components/category/CategoryHero.astro';
-import CheckList from '@components/category/CheckList.astro';
-import CategoryLinks from '@components/category/CategoryLinks.astro';
 import { categories, type CategoryId } from '@/data/categories';
-import { checksInCategory } from '@/data/checks';
+import { checks, checksInCategory, isCheck } from '@/data/checks';
+import { guides } from '@/data/category-guides';
 
 interface Props {
   category: CategoryId;
@@ -12,7 +11,10 @@ interface Props {
 
 const { category } = Astro.props;
 const info = categories[category];
+const guide = guides[category];
 const ids = checksInCategory(category);
+const steps = guide.steps.filter(([id]) => id === null || ids.includes(id));
+const [followUp, action] = guide.example.followUp;
 ---
 
 <PageLayout
@@ -24,23 +26,141 @@ const ids = checksInCategory(category);
     { name: info.label, item: category },
   ]}
 >
-  <CategoryHero category={category} info={info} count={ids.length} />
-  <CheckList ids={ids} />
-  <section class="why">
-    <h2>如何理解结果</h2>
-    {info.why.map((paragraph) => (
-      <p>{paragraph}</p>
-    ))}
-  </section>
-  <CategoryLinks current={category} />
+  <CategoryHero category={category} info={info} count={ids.length} scope={guide.scope} />
+  <div class="guide">
+    <section class="steps" aria-labelledby="where-to-start">
+      <h2 id="where-to-start">{guide.question}</h2>
+      <ol>
+        {steps.map(([id, heading, explanation]) => (
+          <li>
+            <h3>{!id && <span class="manual">手动核对</span>}{heading}</h3>
+            <p>{explanation}</p>
+            {id && <a href={`/${id}`}>{checks[id].title}<span aria-hidden="true"> →</span></a>}
+          </li>
+        ))}
+      </ol>
+    </section>
+    <aside>
+      <section class="example" aria-labelledby="example-heading">
+        <span class="eyebrow">模拟示例</span>
+        <h2 id="example-heading">{guide.example.title}</h2>
+        <p>{guide.example.observation}</p>
+        <p>{guide.example.explanation}</p>
+        {isCheck(followUp) && <a href={`/${followUp}`}>{action}<span aria-hidden="true"> →</span></a>}
+      </section>
+      <nav aria-labelledby="related-heading">
+        <h2 id="related-heading">相关问题</h2>
+        {guide.related.map(([target, reason]) => (
+          <a href={`/${target}`}>
+            <span>{reason}</span>
+            {categories[target].label}<span aria-hidden="true"> →</span>
+          </a>
+        ))}
+      </nav>
+    </aside>
+  </div>
 </PageLayout>
 
 <style lang="scss">
-  @use '@styles/global.scss' as *;
+  .guide {
+    display: grid;
+    grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+    gap: clamp(2rem, 5vw, 5rem);
+    align-items: start;
+    margin-bottom: 4rem;
+    overflow-wrap: anywhere;
+    @media (max-width: 64rem) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    h2, h3 {
+      margin: 0;
+      line-height: 1.45;
+      text-wrap: pretty;
+    }
+    h2 {
+      font-size: clamp(1.3rem, 2vw, 1.6rem);
+    }
+    p {
+      color: var(--text-color-secondary);
+      line-height: 1.8;
+      margin: 0.6rem 0;
+    }
+    a {
+      display: inline-block;
+      padding-block: 0.4rem;
+      color: var(--primary);
+      line-height: 1.6;
+      &:focus-visible {
+        outline: 2px solid currentColor;
+        outline-offset: 3px;
+      }
+    }
+  }
 
-  .why p {
-    max-width: 68ch;
-    line-height: 1.65;
+  .steps {
+    ol {
+      margin: 1.2rem 0 0;
+      padding: 0;
+      list-style: none;
+      counter-reset: step;
+    }
+    li {
+      position: relative;
+      border-top: 1px solid var(--primary-transparent);
+      padding: 1.25rem 0 1rem 2.6rem;
+      counter-increment: step;
+      &::before {
+        content: counter(step, decimal-leading-zero);
+        position: absolute;
+        left: 0;
+        color: var(--primary);
+        font-size: 1rem;
+        line-height: 1.65;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+    }
+    h3 {
+      font-size: 1.125rem;
+    }
+  }
+  .manual {
+    display: block;
+    margin-bottom: 0.25rem;
     color: var(--text-color-secondary);
+    font-size: 0.85rem;
+    font-weight: 400;
+  }
+  .example {
+    background: var(--background-raised);
+    border-inline-start: 3px solid var(--primary);
+    border-radius: 0 0.6rem 0.6rem 0;
+    padding: clamp(1rem, 2vw, 1.6rem);
+    .eyebrow {
+      display: block;
+      color: var(--primary);
+      font-size: 0.9rem;
+      margin-bottom: 0.5rem;
+    }
+  }
+  aside {
+    h2 {
+      font-size: 1.25rem;
+    }
+    nav {
+      margin-top: 2rem;
+      h2 {
+        margin-bottom: 0.75rem;
+      }
+      a {
+        display: block;
+        padding: 0.75rem 0;
+        border-top: 1px solid var(--primary-transparent);
+        span:first-child {
+          display: block;
+          color: var(--text-color);
+        }
+      }
+    }
   }
 </style>

@@ -11,37 +11,29 @@ export interface Term {
 
 const certificates = {
   'certificate-authority': {
-    title: 'Certificate Authority (CA)',
+    title: '证书颁发机构（CA）',
     check: 'ssl',
-    definition:
-      "An organisation such as Let's Encrypt that browsers trust to issue certificates. It checks who controls a domain before issuing one.",
+    definition: '签发证书的机构。证书链里直接给站点签名的可能是中间机构。',
   },
   'certificate-trust': {
-    title: 'Certificate Trust',
+    title: '证书信任',
     check: 'ssl',
-    definition:
-      'Whether the certificate is valid for this hostname and was issued by an authority browsers trust.',
-    pass: 'Browsers trust this certificate, so visitors get a secure connection with no warnings.',
-    fail: 'Browsers show visitors a full-page security warning instead of the site.',
+    definition: '检测端会核对主机名、有效期以及证书链能否连接到受信任的根证书。',
   },
   'certificate-expiry': {
-    title: 'Certificate Expiry',
+    title: '到期时间',
     check: 'ssl',
-    definition:
-      'Certificates are only valid until their expiry date, after which browsers refuse them.',
-    fail: 'Renew it soon, or visitors will see a security warning instead of the site.',
+    definition: '证书在这个时间点后失效。续期后还需确认对外提供服务的入口已经使用新证书。',
   },
   'subject-alternative-names': {
-    title: 'Subject Alternative Names (SANs)',
+    title: '备用域名（SAN）',
     check: 'ssl',
-    definition:
-      "The hostnames a certificate covers. Browsers show a warning if the site's name isn't one of them.",
+    definition: '证书声明覆盖的名称列表。*.example.com 可匹配 www.example.com，但不包含根域名 example.com。',
   },
   'certificate-fingerprint': {
-    title: 'Certificate Fingerprint',
+    title: '证书指纹',
     check: 'ssl',
-    definition:
-      "A hash of the whole certificate. If two fingerprints match, it's the same certificate.",
+    definition: '从证书内容计算出的标识，可用于比对不同入口提供的是否为同一张证书。',
   },
   'certificate-transparency': {
     title: 'Certificate Transparency',
@@ -51,10 +43,9 @@ const certificates = {
     fail: 'Chrome and Safari require proof a certificate was logged, so they may refuse this one.',
   },
   caa: {
-    title: 'CAA Records',
+    title: '证书机构授权（CAA）',
     check: 'caa-records',
-    definition:
-      'DNS records naming which certificate authorities may issue certificates for the domain.',
+    definition: '域名所有者用 DNS 声明证书签发权限。issue 和 issuewild 分别涉及普通与通配符申请，iodef 用于接收报告。',
   },
 } satisfies Record<string, Term>;
 
@@ -298,111 +289,87 @@ const tlsVulnerabilities = {
 
 const hsts = {
   'strict-transport-security': {
-    title: 'HSTS',
+    title: 'HTTPS 严格传输策略（HSTS）',
     check: 'hsts',
-    definition:
-      "Tells browsers to only ever connect over HTTPS, so visitors can't be downgraded to plain HTTP.",
-    pass: 'Browsers that have visited before will always use HTTPS for this site.',
-    fail: "Browsers aren't fully held to HTTPS, so a request over plain HTTP could be intercepted.",
+    definition: '浏览器通过 HTTPS 收到有效指令后，会在约定期限内优先把适用的 HTTP 地址改成 HTTPS 再连接。',
   },
   'hsts-max-age': {
-    title: 'HSTS max-age',
+    title: 'HSTS 有效期（max-age）',
     check: 'hsts',
-    definition:
-      'How long browsers remember to only use HTTPS. The HSTS preload list needs at least a year.',
-    fail: "Under a year, so browsers forget sooner and the site can't join the preload list.",
+    definition: '从收到有效声明开始计时，单位是秒。值为 0 时，要求移除当前主机保存的动态策略。',
   },
   'hsts-include-subdomains': {
-    title: 'includeSubDomains',
+    title: '子域覆盖（includeSubDomains）',
     check: 'hsts',
-    definition:
-      'Applies HSTS to every subdomain too, so none of them can be reached over plain HTTP.',
-    fail: 'Subdomains are left out, so they can still be loaded over plain HTTP.',
+    definition: '声明把当前主机的策略扩展到下级域名。上线前要确认这些子域名也能通过 HTTPS 提供服务。',
   },
   'hsts-preload': {
-    title: 'HSTS Preload',
+    title: '预加载声明（preload）',
     check: 'hsts',
-    definition:
-      'Asks browsers to build the site into their HTTPS-only list, protecting even the very first visit.',
+    definition: '网站表达加入浏览器预加载列表意愿的指令。是否已经收录要另外核实。',
   },
 } satisfies Record<string, Term>;
 
 const securityHeaders = {
   xss: {
-    title: 'Cross-Site Scripting (XSS)',
+    title: '跨站脚本（XSS）',
     check: 'http-security',
-    definition:
-      "Getting a script to run on someone else's site, where it can steal visitors' sessions or act as them.",
+    definition: '网页把未受信任的内容当成脚本运行时，可能影响访问者的数据和操作。内容安全策略是防护手段之一。',
   },
   clickjacking: {
-    title: 'Clickjacking',
+    title: '点击劫持',
     check: 'http-security',
-    definition:
-      'Loading a site in a hidden frame on another page, so visitors click its buttons without realising.',
+    definition: '用户可能在不知情时操作嵌入其他页面的界面。站点可以声明允许哪些页面嵌入自己。',
   },
   'content-security-policy': {
-    title: 'Content-Security-Policy',
+    title: '内容安全策略（CSP）',
     check: 'http-security',
-    definition:
-      'Lists where a page may load scripts and other files from, which blocks most cross-site scripting.',
-    fail: 'Without a strict policy, scripts injected into the page are more likely to run.',
+    definition: '浏览器依据页面声明的策略限制资源来源等行为。仅报告模式用于观察，不强制执行限制。',
   },
   'x-content-type-options': {
-    title: 'X-Content-Type-Options',
+    title: '内容类型检查',
     check: 'http-security',
-    definition:
-      "Stops browsers guessing a file's type, so an uploaded file can't be run as a script.",
+    definition: 'nosniff 要求浏览器在相应场景遵守服务器声明的内容类型。检查时可同时核对 Content-Type。',
   },
   'x-frame-options': {
-    title: 'X-Frame-Options',
+    title: '页面嵌入限制',
     check: 'http-security',
-    definition: 'Stops other sites showing this page in a frame, which blocks clickjacking.',
+    definition: 'DENY 表示拒绝嵌入，SAMEORIGIN 将嵌入范围限制在同源页面。还需结合 CSP 中的 frame-ancestors 判断。',
   },
   'referrer-policy': {
-    title: 'Referrer-Policy',
+    title: '来源网址策略',
     check: 'http-security',
-    definition:
-      'Controls how much of the current URL is shared with other sites when visitors follow links or load files.',
-    fail: 'Without a strict policy, page paths and query strings may be shared with other sites.',
+    definition: '控制跳转和加载资源时，浏览器在 Referer 字段里向目标发送多少来源信息。',
   },
   'permissions-policy': {
-    title: 'Permissions-Policy',
+    title: '浏览器功能权限策略',
     check: 'http-security',
-    definition:
-      'Turns off browser features like the camera, microphone and location for the page and anything it embeds.',
+    definition: '为当前文档与嵌入内容划定摄像头、麦克风等浏览器功能的使用范围。',
   },
   'cross-origin-opener-policy': {
-    title: 'Cross-Origin-Opener-Policy',
+    title: '跨来源窗口隔离（COOP）',
     check: 'http-security',
-    definition:
-      "Keeps the page in its own window group, so pop-ups and other sites can't reach into it.",
+    definition: '决定当前文档与其他窗口能否处于同一浏览上下文组，可能影响弹窗通信。',
   },
   'cross-origin-resource-policy': {
-    title: 'Cross-Origin-Resource-Policy',
+    title: '跨来源资源策略（CORP）',
     check: 'http-security',
-    definition:
-      "Stops other sites loading this site's files, which guards against Spectre-style data leaks.",
+    definition: '由资源响应声明哪些来源可以在特定的无 CORS 请求中加载它。',
   },
   'cross-origin-embedder-policy': {
-    title: 'Cross-Origin-Embedder-Policy',
+    title: '跨来源嵌入策略（COEP）',
     check: 'http-security',
-    definition:
-      'Only lets the page load files from other sites that allow it, which unlocks features that need Spectre protection.',
+    definition: '由文档声明加载跨来源资源时必须满足的条件，配置时应一并检查图片和脚本的响应。',
   },
   'x-xss-protection': {
-    title: 'X-XSS-Protection',
+    title: '旧版脚本过滤标头',
     check: 'http-security',
-    definition:
-      'An old browser filter for cross-site scripting, since removed from browsers. It should now be set to 0.',
-    pass: 'Turned off, as recommended.',
-    fail: 'The old filter is on, which can open new security holes in older browsers. Set it to 0.',
+    definition: '部分旧浏览器用它控制内置脚本过滤器。现代浏览器已经弃用这一机制。',
   },
   'server-disclosure': {
-    title: 'Server Software Headers',
+    title: '服务信息标头',
     check: 'headers',
-    definition:
-      'Headers like Server and X-Powered-By that name the software, and often the version, a site runs.',
-    fail: 'This tells attackers which known flaws to try. Remove the version, or the header.',
+    definition: 'Server 等字段可由应用、代理或 CDN 写入。它们描述本次响应，未必代表源服务器。',
   },
 } satisfies Record<string, Term>;
 
@@ -439,57 +406,47 @@ const pageContent = {
     fail: 'Scripts without a hash are being blocked, which may break part of the page.',
   },
   'cookie-security': {
-    title: 'Cookie Security Flags',
+    title: 'Cookie 发送与读取属性',
     check: 'cookies',
-    definition:
-      'Secure keeps a cookie off plain HTTP, HttpOnly hides it from scripts, and SameSite stops other sites sending it.',
-    pass: 'All three flags are set, so this cookie is well protected.',
+    definition: 'Secure 限制传输方式，HttpOnly 限制页面脚本读取，SameSite 描述跨站请求携带条件。要结合登录、偏好设置等用途判断。',
   },
 } satisfies Record<string, Term>;
 
 const email = {
   spf: {
-    title: 'SPF',
+    title: '发件人策略框架（SPF）',
     check: 'mail-config',
-    definition:
-      'A DNS record listing the servers allowed to send email for the domain, so receivers can spot forged mail.',
-    fail: 'Without a working record, others can send email that appears to come from this domain.',
+    definition: '通过 DNS 记录声明可代表某域名发信的来源。核对时留意信封发件域和读者看到的发件地址可能不同。',
   },
   dkim: {
-    title: 'DKIM',
+    title: '域名邮件签名（DKIM）',
     check: 'mail-config',
-    definition:
-      "Signs outgoing email with a key published in DNS, so receivers can check it came from the domain and wasn't changed.",
+    definition: '收件方依据签名域名和选择器查找公钥，核对邮件签名。仅找到记录无法确认某封邮件验证成功。',
   },
   dmarc: {
-    title: 'DMARC',
+    title: '域名邮件验证与报告（DMARC）',
     check: 'mail-config',
-    definition:
-      'Tells receivers what to do with mail that fails SPF and DKIM, and where to send reports about it.',
-    fail: 'Spoofed mail claiming to be from this domain may still be delivered.',
+    definition: '结合 SPF 或 DKIM 的验证结果及其与可见发件域的一致性，声明邮件处理策略及报告方式。',
   },
   bimi: {
-    title: 'BIMI',
+    title: '邮件品牌标志（BIMI）',
     check: 'mail-config',
-    definition:
-      "Shows a brand's logo next to its emails in supported inboxes, once DMARC is enforced.",
+    definition: '让符合条件的品牌向支持该机制的邮箱提供标志信息。记录存在不保证一定展示。',
   },
   'mta-sts': {
-    title: 'MTA-STS',
+    title: '邮件传输安全策略（MTA-STS）',
     check: 'mail-config',
-    definition:
-      'Makes other mail servers use encrypted, verified connections when delivering email to this domain.',
+    definition: '收件域可发布策略，说明支持该机制的发件服务器如何使用受信任的加密连接投递邮件。',
   },
   'tls-rpt': {
-    title: 'TLS-RPT',
+    title: '邮件传输报告（TLS-RPT）',
     check: 'mail-config',
-    definition: 'Asks other mail servers to report when they fail to deliver mail here securely.',
+    definition: '声明接收邮件传输加密情况报告的地址，可用于了解投递中的连接问题。',
   },
   dane: {
-    title: 'DANE',
+    title: '基于 DNS 的身份验证（DANE）',
     check: 'mail-config',
-    definition:
-      "Publishes the mail server's certificate details in signed DNS records, so senders can check it without a certificate authority.",
+    definition: '通过 DNSSEC 保护的 TLSA 记录将邮件服务器与证书信息关联。',
   },
 } satisfies Record<string, Term>;
 
@@ -540,51 +497,44 @@ const dns = {
       "The server that finds the IP address for a domain when you visit a site. It's usually run by your ISP, or a public service like 1.1.1.1.",
   },
   'a-record': {
-    title: 'A and AAAA Records',
+    title: 'A 记录',
     check: 'dns',
-    definition:
-      "Point a domain to its server's IP address. A records hold IPv4 addresses, and AAAA records hold IPv6 ones.",
+    definition: '把主机名指向 IPv4 地址。IPv6 地址使用 AAAA 记录，两个类型可以同时存在。',
   },
   cname: {
-    title: 'CNAME Record',
+    title: '别名记录（CNAME）',
     check: 'dns',
-    definition:
-      'Makes one domain name an alias for another, often to point a subdomain at a hosting service. If you cancel the service but leave the record, someone else may be able to take over the subdomain.',
+    definition: '把当前名称指向另一个主机名，需要继续解析目标名称才能得到地址。',
   },
   'mx-record': {
-    title: 'MX Records',
+    title: '邮件交换记录（MX）',
     check: 'dns',
-    definition: 'List the servers that receive email for the domain, in order of preference.',
+    definition: '列出接收域名邮件的服务器。优先级数值越小，通常越先尝试。',
   },
   'ns-record': {
-    title: 'NS Records',
+    title: '名称服务器记录（NS）',
     check: 'dns-server',
-    definition:
-      "Name the servers that hold a domain's DNS records. Whoever controls them controls where the domain points.",
+    definition: '指明负责一个 DNS 区域的服务器名称。它的地址用于联系 DNS 服务，和业务网站的访问地址用途不同。',
   },
   'txt-record': {
-    title: 'TXT Records',
+    title: 'TXT 文本记录',
     check: 'txt-records',
-    definition:
-      'Free-text DNS records. Sites use them to prove they own a domain, and to publish email policies such as SPF and DMARC.',
+    definition: '保存在指定 DNS 名称下的文本，可供平台核对域名归属或读取邮件策略。同一名称下可以存在多条独立记录。',
   },
   'soa-record': {
-    title: 'SOA Record',
+    title: '区域起始记录（SOA）',
     check: 'dns',
-    definition:
-      "Holds the basic settings for a domain's DNS, such as its main nameserver, an admin email address, and how often other nameservers check for changes.",
+    definition: '说明 DNS 区域的主服务器、管理联系信息、版本序列号和刷新周期。',
   },
   'ptr-record': {
-    title: 'PTR Record (Reverse DNS)',
+    title: '反向解析（PTR）',
     check: 'dns',
-    definition:
-      'The reverse of an A record, mapping an IP address back to a hostname. Mail servers often reject email from servers without one.',
+    definition: '常用于通过反向域名查找地址对应的主机名。在普通域名上查不到 PTR 很常见。',
   },
   ttl: {
-    title: 'TTL (Time to Live)',
+    title: '缓存生存时间（TTL）',
     check: 'dns',
-    definition:
-      'How long, in seconds, resolvers may keep a DNS answer before asking again. Long TTLs make lookups faster, but changes take longer to reach everyone.',
+    definition: '解析器可以缓存记录的时长，单位是秒。旧缓存尚未到期时，两个网络的查询结果可能不同。',
   },
   dnskey: {
     title: 'DNSKEY',
@@ -610,10 +560,9 @@ const dns = {
 
 const hosting = {
   'ip-address': {
-    title: 'IP Address',
+    title: 'IP 地址',
     check: 'get-ip',
-    definition:
-      "The number that identifies a server on the internet. DNS turns domain names into these, so people don't have to remember them.",
+    definition: '设备在 IP 网络上使用的地址。IPv4 使用点分十进制表示，IPv6 通常使用冒号分隔的十六进制表示。',
   },
   'shared-hosting': {
     title: 'Shared Hosting',
@@ -715,28 +664,24 @@ const threats = {
 
 const securityTxt = {
   'security-txt': {
-    title: 'security.txt',
+    title: '安全联系文件（security.txt）',
     check: 'security-txt',
-    definition:
-      'A file at /.well-known/security.txt telling security researchers how to report a problem.',
-    fail: 'Researchers who find a vulnerability may not know who to tell.',
+    definition: '放在网站约定路径下的纯文本文件，告诉读者如何提交安全问题，以及这些说明何时到期。',
   },
   'security-txt-signature': {
-    title: 'Signed security.txt',
+    title: 'PGP 签名标记',
     check: 'security-txt',
-    definition:
-      "A PGP signature proves the file came from the site's owner and hasn't been changed.",
+    definition: '文件可以附带签名，便于使用可信公钥验证内容。只看到签名标记还不能确认文件来源。',
   },
   'security-txt-contact': {
-    title: 'Contact Field',
+    title: '报告渠道（Contact）',
     check: 'security-txt',
-    definition: 'The required field giving an email address or link for reporting vulnerabilities.',
+    definition: '接收问题报告的联系地址，例如带 mailto 前缀的邮箱或 HTTPS 表单。可按优先顺序列出多条。',
   },
   'security-txt-expires': {
-    title: 'Expires Field',
+    title: '信息到期时间（Expires）',
     check: 'security-txt',
-    definition:
-      'The required date after which the file counts as out of date. It should be under a year ahead.',
+    definition: '文件声明的有效截止时刻，应包含日期、时间和时区，并且只出现一次。过期后应重新确认联系方式。',
   },
 } satisfies Record<string, Term>;
 
@@ -765,71 +710,59 @@ const quality = {
       "Google Lighthouse's score for the basics that help search engines find and show a page.",
   },
   'response-time': {
-    title: 'Response Time',
+    title: '响应耗时',
     check: 'status',
-    definition:
-      'How long the server takes to answer. A slow first response delays everything else on the page.',
+    definition: '从发起请求到这次响应接收结束的时间，包含连接与传输开销。浏览器渲染时间另计。',
   },
   'http-status-codes': {
-    title: 'HTTP Status Codes',
+    title: 'HTTP 状态码',
     check: 'status',
-    definition:
-      'The three-digit number a server sends with every response: 200 means OK, 301 a redirect, 404 not found, and 500 a server error.',
+    definition: '三位数字描述一次请求的结果。例如 200 表示成功，404 表示资源未找到，503 表示服务暂时不可用。',
   },
   redirects: {
-    title: 'Redirects',
+    title: '重定向',
     check: 'redirects',
-    definition:
-      'Each redirect sends the browser to another URL, adding a round trip before the page loads.',
+    definition: '服务器用跳转状态码和 Location 指示下一个地址。301、308 通常表示永久迁移，302、307 表示临时跳转。',
   },
   'https-redirect': {
-    title: 'HTTPS Redirect',
+    title: 'HTTPS 跳转',
     check: 'redirects',
-    definition:
-      'Sends visitors who arrive over plain HTTP to the secure HTTPS version of the site.',
-    fail: 'Visitors who type the address without https:// stay on an insecure connection.',
+    definition: '检查以 HTTP 开始的请求最后是否到达 HTTPS。直接输入 HTTPS 无法验证 HTTP 入口的行为。',
   },
   'search-crawling': {
-    title: 'Search Engine Crawling',
+    title: '搜索引擎抓取',
     check: 'robots-txt',
-    definition: 'robots.txt can ask search engines to stay away from some or all of a site.',
-    fail: 'Google is asked to skip the whole site, so it may drop out of search results.',
+    definition: '爬虫读取指定网址内容的过程。抓取规则只影响访问许可，无法保证页面被收录。',
   },
   'ai-crawlers': {
-    title: 'AI Crawlers',
+    title: 'AI 爬虫',
     check: 'robots-txt',
-    definition:
-      'Bots that fetch pages to train AI models or answer questions, like GPTBot and ClaudeBot. Sites can ask them to stay away in robots.txt, though not all listen.',
+    definition: '不同服务使用不同的爬虫名称。这里按文件中的分组估算路径权限，无法判断实际访问情况。',
   },
   'llms-txt': {
-    title: 'llms.txt',
+    title: '面向语言模型的说明文件（llms.txt）',
     check: 'robots-txt',
-    definition:
-      'A proposed file at /llms.txt that gives AI tools a short, plain summary of a site and links to its key pages.',
+    definition: '部分网站用它列出重要文档和摘要。这里仅检查文件特征，抓取许可仍依据 robots.txt。',
   },
   'xml-sitemap': {
-    title: 'XML Sitemap',
+    title: 'XML 站点地图',
     check: 'sitemap',
-    definition:
-      'A file listing the pages of a site, so search engines can find them all, including ones nothing links to.',
+    definition: '网址列表通常以 urlset 为根元素。索引文件以 sitemapindex 为根元素，指向其他地图文件。',
   },
   'canonical-url': {
-    title: 'Canonical URL',
+    title: '规范网址（canonical）',
     check: 'social-tags',
-    definition:
-      "Tells search engines which URL is the main one when a page can be reached at several addresses, so its ranking isn't split between them.",
+    definition: '站长给相似页面指定的首选网址。若多个页面都指向同一地址，可检查是否误用了统一模板。',
   },
   'open-graph': {
-    title: 'Open Graph',
+    title: 'Open Graph 分享标签',
     check: 'social-tags',
-    definition:
-      'Tags setting the title, description and image shown when a page is shared on social media or in chat apps.',
-    fail: 'Without it, apps guess what to show when the page is shared, often badly.',
+    definition: 'og:title、og:description 和 og:image 分别提供分享标题、简介和图片。',
   },
   'twitter-card': {
-    title: 'Twitter Card',
+    title: 'X 分享卡片（Twitter Card）',
     check: 'social-tags',
-    definition: 'Tells X (formerly Twitter) which preview style to use when the page is shared.',
+    definition: 'twitter:card 声明预览样式。例如 summary_large_image 表示希望展示大图摘要。',
   },
   'social-verification': {
     title: 'Profile Verification',

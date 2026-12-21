@@ -6,7 +6,7 @@ export const LEAK_HEADERS = ['x-powered-by', 'server', 'x-aspnet-version', 'x-as
 const headers: Analyzer = (d) => {
   const out: ReturnType<Analyzer> = [];
   for (const key of LEAK_HEADERS) {
-    const val = d[key];
+    const val = (d.headers || d)[key];
     if (val) {
       out.push({
         severity: 'info',

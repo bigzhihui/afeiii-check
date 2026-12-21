@@ -1,4 +1,3 @@
-import colors from 'client/styles/colors';
 import { Card } from 'client/components/Form/Card';
 import Row from 'client/components/Form/Row';
 import { fromFinding } from 'client/components/misc/Icon';
@@ -10,17 +9,12 @@ const cardStyles = `
     align-items: baseline;
     flex-wrap: nowrap;
   }
-  .arrow-thing {
-    color: ${colors.primary};
-    font-size: 1.8rem;
-    font-weight: bold;
-    margin-right: 0.5rem;
-  }
 `;
 
 const RedirectsCard = (props: { data: any; title: string; actionButtons: any }): JSX.Element => {
   // The API chain includes the original URL as its first entry
   const chain: string[] = props.data?.redirects || [];
+  const statuses: number[] = props.data.statuses || [];
   const count = Math.max(chain.length - 1, 0);
   const upgrade = checkHttps(chain);
   return (
@@ -34,15 +28,22 @@ const RedirectsCard = (props: { data: any; title: string; actionButtons: any }):
           {...fromFinding(upgrade)}
         />
       )}
-      {count > 0 && (
-        <div className="chain">
-          {chain.slice(1).map((redirect, index) => (
-            <Row key={index}>
-              <span className="arrow-thing">↳</span> {redirect}
-            </Row>
-          ))}
-        </div>
+      <div className="chain">
+        {chain.map((url, index) => (
+          <Row key={index}>
+            <div style={{ overflowWrap: 'anywhere', minWidth: 0 }}>
+              <strong>
+                {index === count ? '最终响应' : '跳转'} {statuses[index]}
+              </strong>
+              　{url}
+            </div>
+          </Row>
+        ))}
+      </div>
+      {statuses[count] >= 300 && statuses[count] < 400 && (
+        <p>本次响应没有可继续跟随的跳转地址。</p>
       )}
+      {statuses[count] >= 400 && <p>跳转已结束，但最终页面返回了错误状态。</p>}
     </Card>
   );
 };

@@ -163,14 +163,24 @@ if (process.env.DISABLE_GUI && process.env.DISABLE_GUI !== 'false') {
 } else {
   // GUI enabled, and build files present, let's go!!
   notFoundFilePath = path.join(guiPath, '404.html');
-  // Serve built pages at /page as well as /page/, without redirecting between them
+  // Only normalize one-level landing pages. Targets and API paths have their own routing.
   app.use(async (req, res, next) => {
-    const isPageRequest = ['GET', 'HEAD'].includes(req.method) && /^[\w/-]+$/.test(req.path);
-    if (!isPageRequest) return next();
-    const indexFile = path.posix.join(req.path, 'index.html');
-    if (await fs.promises.stat(path.join(guiPath, indexFile)).catch(() => null)) {
-      req.url = indexFile + req.url.replace(/^[^?]*/, '');
+    if (!['GET', 'HEAD'].includes(req.method)) return next();
+    const query = req.url.replace(/^[^?]*/, '');
+    if (req.path === '/index.html') return res.redirect(301, '/' + query);
+    const page = req.path.match(/^(\/[a-z0-9-]+)(?:\/(?:index\.html)?)?$/);
+    const canonical = page?.[1] ?? req.path;
+    if (!page && !/^\/[\w/-]+$/.test(req.path)) return next();
+    if (canonical === '/check') {
+      // Let the SSR route handle legacy ?url= and ?tool= links before redirecting.
+      req.url = canonical + query;
+      return next();
     }
+    const indexFile = path.posix.join(canonical, 'index.html');
+    const file = await fs.promises.stat(path.join(guiPath, indexFile)).catch(() => null);
+    if (!file?.isFile()) return next();
+    if (req.path !== canonical) return res.redirect(301, canonical + query);
+    req.url = indexFile + query;
     next();
   });
   app.use(
@@ -184,7 +194,7 @@ if (process.env.DISABLE_GUI && process.env.DISABLE_GUI !== 'false') {
     if (req.path.startsWith(`${API_DIR}/`)) return next();
     res.set('Cache-Control', 'no-cache');
     const ssrHandlerPath = path.join(__dirname, 'dist', 'server', 'entry.mjs');
-    import(ssrHandlerPath)
+    import(pathToFileURL(ssrHandlerPath).href)
       .then(({ handler: ssrHandler }) => {
         ssrHandler(req, res, next);
       })

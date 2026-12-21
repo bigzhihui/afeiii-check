@@ -1,71 +1,59 @@
 import { Card } from 'client/components/Form/Card';
 import Row, { ExpandableRow } from 'client/components/Form/Row';
 import { fromFindings } from 'client/components/misc/Icon';
-import type { Cookie } from 'client/utils/result-processor';
-import { checkCookie } from 'client/analysis/rules/cookies';
-
-export const parseHeaderCookies = (cookiesHeader: string[]): Cookie[] => {
-  if (!cookiesHeader || !cookiesHeader.length) return [];
-  const cookies = cookiesHeader.flatMap((cookieHeader) => {
-    return cookieHeader.split(/,(?=\s[A-Za-z0-9]+=)/).map((cookieString) => {
-      const [nameValuePair, ...attributePairs] = cookieString
-        .split('; ')
-        .map((part) => part.trim());
-      const [name, ...valueParts] = nameValuePair.split('=');
-      const value = valueParts.join('=');
-      const attributes: Record<string, string> = {};
-      attributePairs.forEach((pair) => {
-        const [attributeName, attributeValue = ''] = pair.split('=');
-        attributes[attributeName] = attributeValue;
-      });
-      return { name, value, attributes };
-    });
-  });
-  return cookies;
+import { parseCookies, checkCookie } from 'client/analysis/rules/cookies';
+const labels: Record<string, string> = {
+  domain: '作用域',
+  path: '路径',
+  expires: '到期时间',
+  'max-age': '有效秒数',
+  secure: 'Secure',
+  httponly: 'HttpOnly',
+  samesite: 'SameSite',
 };
-
-// A cookie's status, from the security flags it's missing
-const cookieStatus = ({ name, attributes }: Cookie) => {
-  const flags = Object.keys(attributes).map((key) => key.toLowerCase());
-  return fromFindings(checkCookie(name, flags));
-};
-
 const CookiesCard = (props: { data: any; title: string; actionButtons: any }): JSX.Element => {
-  const headerCookies = parseHeaderCookies(props.data.headerCookies) || [];
-  const clientCookies = props.data.clientCookies || [];
-  const noCookies = !headerCookies.length && !clientCookies.length;
+  const { pageUrl, statusCode, headerCookies, clientCookies, browserCompleted } = props.data;
+  const headers = parseCookies(headerCookies);
   return (
     <Card heading={props.title} actionButtons={props.actionButtons}>
-      {noCookies && <Row lbl="Cookies" val="无" />}
-      {headerCookies.map((cookie, index) => {
-        const attributes = Object.keys(cookie.attributes).map((key: string) => {
-          return { lbl: key, val: cookie.attributes[key] || true };
-        });
-        return (
-          <ExpandableRow
-            key={`header-cookie-${index}-${cookie.name}`}
-            lbl={cookie.name || '（未命名）'}
-            val={cookie.value}
-            term="cookie-security"
-            {...cookieStatus(cookie)}
-            rowList={attributes}
-          />
-        );
-      })}
-      {clientCookies.map((cookie: any, index: number) => {
-        const nameValPairs = Object.keys(cookie).map((key: string) => {
-          return { lbl: key, val: String(cookie[key]) };
-        });
-        return (
-          <ExpandableRow
-            key={`client-cookie-${index}-${cookie.name}`}
-            lbl={cookie.name}
-            rowList={nameValPairs}
-          />
-        );
-      })}
+      <Row lbl="请求网址" plaintext={pageUrl} />
+      <Row lbl="首次状态码" val={statusCode} />
+      <Row lbl="首次响应的 Set-Cookie 数" val={headers.length} term="cookie-security" />
+      <p>已隐藏 Cookie 值。展开名称可查看属性。</p>
+      {headers.map(({ name, attrs }, index) => (
+        <ExpandableRow
+          key={index}
+          lbl={name}
+          val={`${attrs.length} 项属性`}
+          {...fromFindings(checkCookie(name, attrs))}
+          rowList={attrs.map(({ key, value }) => ({
+            lbl: Object.hasOwn(labels, key) ? labels[key] : key,
+            val: value || '已声明',
+          }))}
+        />
+      ))}
+      {!browserCompleted ? (
+        <p>浏览器检查未完成，仅展示首次响应。</p>
+      ) : (
+        <>
+          <Row lbl="检测浏览器加载后保留的 Cookie 数" val={clientCookies.length} />
+          <p>检测浏览器会跟随跳转。这里的数量不能与首次响应直接相加。</p>
+          {clientCookies.map((c: any, i: number) => (
+            <ExpandableRow
+              key={i}
+              lbl={c.name}
+              val={c.domain}
+              rowList={[
+                { lbl: '路径', val: c.path },
+                { lbl: 'Secure', val: c.secure ? '是' : '否' },
+                { lbl: 'HttpOnly', val: c.httpOnly ? '是' : '否' },
+                { lbl: 'SameSite', val: c.sameSite || '未声明' },
+              ]}
+            />
+          ))}
+        </>
+      )}
     </Card>
   );
 };
-
 export default CookiesCard;

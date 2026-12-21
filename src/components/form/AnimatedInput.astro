@@ -1,9 +1,10 @@
 ---
 interface Props {
   id?: string;
+  example?: string;
 }
 
-const { id = 'url-input' } = Astro.props;
+const { id = 'url-input', example } = Astro.props;
 
 const placeholders = [
   'duck.com',
@@ -23,13 +24,16 @@ const placeholders = [
     type="text"
     name="url"
     inputmode="url"
+    pattern="(?!(?:[a-zA-Z]+:)?/*[^\/?#]*@).*"
+    title="请填写公网域名或网址，请勿包含账号和密码。"
     autocapitalize="off"
     autocomplete="off"
     autocorrect="off"
     spellcheck="false"
-    placeholder="例如 example.com"
+    placeholder={example || "例如 example.com"}
+    class:list={{ example: !!example }}
   />
-  <div class="placeholder-container">
+  {!example && <div class="placeholder-container">
     <span class="starter" aria-hidden="true">
       例如
     </span>
@@ -38,7 +42,7 @@ const placeholders = [
         {placeholder}
       </span>
     ))}
-  </div>
+  </div>}
 </div>
 
 <script>
@@ -116,6 +120,13 @@ const placeholders = [
       border: 2px solid var(--text-color);
       border-radius: 3px;
       transition: all 0.3s ease-in-out;
+      &.example {
+        font-size: clamp(1rem, 3.5vw, 1.55rem);
+        height: 100%;
+        &::placeholder {
+          color: var(--text-color-secondary);
+        }
+      }
       &:focus {
         border-color: var(--primary);
       }

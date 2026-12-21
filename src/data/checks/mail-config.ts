@@ -1,41 +1,35 @@
 import type { Check } from '.';
 
 export default {
-  title: 'Email Configuration',
+  title: '邮件域名配置检查',
   categories: ['email'],
-  summary: 'MX, SPF, DKIM and DMARC records for sending and receiving mail',
+  summary: '查询域名的 MX、SPF、DKIM 和 DMARC 公开记录，核对收件入口、发件授权和策略来源。',
   description:
-    "MX records say which servers receive a domain's mail. SPF lists the servers " +
-    'allowed to send it. DKIM publishes a key that receivers use to check a message ' +
-    'was signed by the domain and not altered. Web Check looks for it under common ' +
-    'selector names, so "Not found" does not prove there is no key. DMARC tells ' +
-    'receivers what to do with mail that fails both SPF and DKIM. A policy of none ' +
-    "only monitors, so the checklist ticks DMARC once it's set to quarantine or " +
-    'reject. BIMI is an optional logo, and most domains skip it. MTA-STS and DANE ' +
-    'tell other mail servers to only deliver to this domain over a verified, encrypted ' +
-    'connection, and TLS-RPT asks them to report when they cannot.',
-  use:
-    'Without a DMARC policy of quarantine or reject, anyone can send mail with the ' +
-    "domain in the From line. SPF alone doesn't stop this, because it checks a hidden " +
-    "envelope address, not the one people see. Mistakes hurt the domain's own mail " +
-    'too. If there are two SPF records, or one that needs more than 10 DNS lookups, ' +
-    'SPF fails for every message. The MX hosts and SPF includes name the mail ' +
-    'provider and many of the vendors allowed to send, a quick way to map who an ' +
-    'organisation works with.',
+    '公司邮箱能收信，发出的通知邮件却经常被退回。先把发件地址中 @ 后面的域名填进来。MX 主要说明收件入口，排查发信还要结合退信提示、发件服务和身份验证结果。',
+  use: '先确认查询的是根域名还是发信子域。若结果标明 DMARC 策略来自其他域名，核对实际记录位置。查看 DKIM 时留意选择器查询是否完整，再和一封已发送邮件的签名对照。',
+  example: {
+    question: '没有命中常见 DKIM 选择器，邮件就没签名吗？',
+    address: 'news.example.com',
+    output: 'DKIM　常见项未命中\n邮件签名示例　d=news.example.com; s=spring',
+    analysis:
+      '示例里，签名域名是 news.example.com，选择器是 spring。若邮件服务商用了自定义名称，常见项里就可能查不到。可在服务商后台对照这两个字段，无需上传邮件或粘贴签名全文。',
+    limit:
+      '仅核对公开记录，不发送测试邮件。DKIM 只尝试预设名称，DMARC 只对照当前域和可注册域。本站要求输入域名能解析到公网地址，只有邮件记录的域名可能无法查询。',
+  },
   resources: [
     {
-      title: 'Intro to DMARC, DKIM, and SPF (via Cloudflare)',
+      title: 'Cloudflare · 邮件身份验证入门',
       link: 'https://www.cloudflare.com/learning/email-security/dmarc-dkim-spf/',
     },
     {
-      title: 'EasyDMARC Domain Scanner',
+      title: 'EasyDMARC · 域名配置参考',
       link: 'https://easydmarc.com/tools/domain-scanner',
     },
-    { title: 'MX Toolbox', link: 'https://mxtoolbox.com/' },
-    { title: 'RFC-7208 - SPF', link: 'https://datatracker.ietf.org/doc/html/rfc7208' },
-    { title: 'RFC-6376 - DKIM', link: 'https://datatracker.ietf.org/doc/html/rfc6376' },
-    { title: 'RFC-7489 - DMARC', link: 'https://datatracker.ietf.org/doc/html/rfc7489' },
-    { title: 'BIMI Group', link: 'https://bimigroup.org/' },
+    { title: 'MXToolbox · 邮件记录查询', link: 'https://mxtoolbox.com/' },
+    { title: 'RFC 7208 · SPF 发件授权', link: 'https://datatracker.ietf.org/doc/html/rfc7208' },
+    { title: 'RFC 6376 · DKIM 邮件签名', link: 'https://datatracker.ietf.org/doc/html/rfc6376' },
+    { title: 'RFC 9989 · DMARC 域名策略', link: 'https://www.rfc-editor.org/rfc/rfc9989.html' },
+    { title: 'BIMI 品牌标志规范', link: 'https://bimigroup.org/' },
   ],
   screenshot: 'https://pixelflare.cc/alicia/web-check/wc-email',
 } satisfies Check;

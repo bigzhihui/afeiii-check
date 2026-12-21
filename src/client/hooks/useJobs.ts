@@ -2,7 +2,7 @@ import { useReducer, useEffect, useRef, useCallback, useState } from 'react';
 import { usageOperation } from '../afeiii-usage';
 import { logJobOutcome } from 'client/utils/logger';
 import keys from 'client/utils/get-keys';
-import type { AddressType } from 'client/utils/address-type-checker';
+import { jobAddress, type AddressType } from 'client/utils/address-type-checker';
 import type { LoadingState } from 'client/components/misc/ProgressBar';
 import type { JobSpec, JobContext, JobsState } from 'client/jobs/types';
 
@@ -61,7 +61,6 @@ const apiBase = (import.meta.env.PUBLIC_API_ENDPOINT || '/api') as string;
 const useJobs = (address: string, addressType: AddressType, jobs: JobSpec[]) => {
   const [state, dispatch] = useReducer(reducer, jobs, initialState);
   const [ipAddress, setIpAddress] = useState<string | undefined>();
-  const [ipLookupError, setIpLookupError] = useState<string | undefined>();
   const startTime = useRef(Date.now()).current;
   const controllers = useRef<Record<string, AbortController>>({});
   const fired = useRef<Set<string>>(new Set());
@@ -91,21 +90,30 @@ const useJobs = (address: string, addressType: AddressType, jobs: JobSpec[]) => 
 
       if (cardIds.length) dispatch({ type: 'start', cardIds });
 
-      const ctx: JobContext = { address, ipAddress: ip, api: apiBase, signal: controller.signal };
-      const usage = job.id === 'get-ip' ? null : usageOperation('scan');
+      const ctx: JobContext = {
+        address: jobAddress(address, job.id),
+        ipAddress: ip,
+        api: apiBase,
+        signal: controller.signal,
+      };
+      const backgroundLookup = job.id === 'get-ip' && !cardIds.length;
+      const usage = backgroundLookup ? null : usageOperation('scan');
       job
         .fetcher(ctx)
         .then((raw: any) => {
           if (controller.signal.aborted) return;
           const timeTaken = Date.now() - startTime;
-          if (job.id === 'get-ip') {
+          if (backgroundLookup) {
             if (typeof raw === 'string') {
               setIpAddress(raw);
               return;
             }
-            if (raw?.error) setIpLookupError(raw.error);
             skipIpJobs(raw?.skipped || noIpMsg);
             return;
+          }
+          if (job.id === 'get-ip') {
+            if (Array.isArray(raw) && raw[0]) setIpAddress(raw[0]);
+            else skipIpJobs(raw?.skipped || noIpMsg);
           }
           if (raw?.skipped) {
             dispatch({ type: 'skipped', cardIds, reason: raw.skipped });
@@ -128,10 +136,8 @@ const useJobs = (address: string, addressType: AddressType, jobs: JobSpec[]) => 
           usage?.failure();
           const timeTaken = Date.now() - startTime;
           const message = err?.message || '未知错误';
-          if (job.id === 'get-ip') {
-            skipIpJobs(noIpMsg);
-            return;
-          }
+          if (job.id === 'get-ip') skipIpJobs(noIpMsg);
+          if (backgroundLookup) return;
           const outcome = isTimeout(message) ? 'timed-out' : 'error';
           dispatch({ type: 'error', cardIds, outcome, error: message, timeTaken });
           cardIds.forEach((id) => logJobOutcome(outcome, id, timeTaken, message));
@@ -176,7 +182,6 @@ const useJobs = (address: string, addressType: AddressType, jobs: JobSpec[]) => 
     if (!address || addressType === 'empt' || addressType === 'err') return;
 
     fired.current.clear();
-    setIpLookupError(undefined);
     if (addressType === 'ipV4' || addressType === 'ipV6') setIpAddress(address);
     else setIpAddress(undefined);
 
@@ -258,7 +263,7 @@ const useJobs = (address: string, addressType: AddressType, jobs: JobSpec[]) => 
     [jobs, runJob, state, ipAddress],
   );
 
-  return { state, retry, ipLookupError };
+  return { state, retry };
 };
 
 export default useJobs;

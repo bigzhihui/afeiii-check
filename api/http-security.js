@@ -1,5 +1,5 @@
 import middleware from './_common/middleware.js';
-import { httpGet, isBotCheck, BOT_CHECK_ERROR } from './_common/http.js';
+import { httpGet, isBotCheck } from './_common/http.js';
 
 // Security headers to check, mapped to response field names
 const HEADERS = {
@@ -17,14 +17,17 @@ const HEADERS = {
 
 const httpsSecHandler = async (url) => {
   try {
-    const response = await httpGet(url, { validateStatus: () => true });
-    if (isBotCheck(response)) return BOT_CHECK_ERROR;
+    const response = await httpGet(url, { publicOnly: true, validateStatus: () => true });
+    if (isBotCheck(response)) return { error: '目标网站返回验证页，无法核对原页面的安全头。' };
     const { headers } = response;
-    return Object.fromEntries(
-      Object.entries(HEADERS).map(([h, key]) => [key, headers[h] || false]),
-    );
-  } catch (error) {
-    return { error: `Unable to fetch headers: ${error.message}` };
+    return {
+      pageUrl: response.url,
+      statusCode: response.status,
+      reportOnly: headers['content-security-policy-report-only'],
+      ...Object.fromEntries(Object.entries(HEADERS).map(([h, key]) => [key, headers[h] || false])),
+    };
+  } catch {
+    return { error: '未能读取安全头，请检查页面地址、跳转与网络连接。' };
   }
 };
 

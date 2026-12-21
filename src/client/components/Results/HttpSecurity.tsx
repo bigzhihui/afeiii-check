@@ -5,7 +5,8 @@ import { HEADERS, checkHeader, hasFrameAncestors } from 'client/analysis/rules/h
 import type { TermId } from '@/data/glossary';
 
 const cardStyles = `
-  span.lbl { flex: none !important; }
+  span.lbl { flex: 1 1 auto !important; white-space: normal !important; overflow-wrap: anywhere; }
+  span.val > span { white-space: normal !important; overflow-wrap: anywhere; }
   span.val { flex: 1 1 auto !important; max-width: none !important; }
 `;
 
@@ -27,13 +28,22 @@ const TERMS: Record<string, TermId> = {
 const showHeader = (d: any, key: string): RowProps => ({
   val: d[key] || (key === 'xFrameOptions' && hasFrameAncestors(d) ? '由 CSP 配置' : '未设置'),
   term: TERMS[key],
-  ...fromFindings(checkHeader(d, key)),
+  ...(d.statusCode >= 400 ? {} : fromFindings(checkHeader(d, key))),
 });
 
 const HttpSecurityCard = (props: { data: any; title: string; actionButtons: any }): JSX.Element => {
   const d = props.data;
   return (
     <Card heading={props.title} actionButtons={props.actionButtons} styles={cardStyles}>
+      <Row lbl="最终页面" plaintext={d.pageUrl} />
+      <Row lbl="最终状态码" val={d.statusCode} />
+      {d.statusCode >= 400 && <p>以下是错误页面收到的响应头，请用正常页面复查。</p>}
+      {d.reportOnly && (
+        <>
+          <Row lbl="CSP 仅报告策略" plaintext={d.reportOnly} />
+          <p>仅报告策略不会强制拦截资源。实际执行的策略请看 Content-Security-Policy。</p>
+        </>
+      )}
       {Object.entries(HEADERS).map(
         ([key, label]) =>
           (d[key] || key !== 'xXSSProtection') && (

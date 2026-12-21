@@ -1,5 +1,5 @@
 import type { CategoryId } from '@/data/categories';
-import { checkText, enabledChecks } from '@/data/afeiii';
+import { enabledChecks } from '@/data/afeiii';
 
 import getIp from './get-ip';
 import ssl from './ssl';
@@ -54,6 +54,13 @@ export interface Check {
   summary: string;
   description: string;
   use: string;
+  example?: {
+    question: string;
+    address: string;
+    output: string;
+    analysis: string;
+    limit: string;
+  };
   resources: Resource[];
   screenshot?: string;
 }
@@ -107,20 +114,7 @@ const all = {
 
 export type CheckId = keyof typeof all;
 
-export const checks: Record<CheckId, Check> = Object.fromEntries(
-  Object.entries(all).map(([id, info]) => [
-    id,
-    checkText[id]
-      ? {
-          ...info,
-          title: checkText[id][0],
-          summary: checkText[id][1],
-          description: checkText[id][1],
-          use: '将检测到的公开配置与网站预期设置核对，可帮助定位访问、证书和抓取问题。结果反映检测当时的响应，网络环境或网站防护可能影响部分项目。',
-        }
-      : info,
-  ]),
-) as Record<CheckId, Check>;
+export const checks: Record<CheckId, Check> = all;
 
 export const checkIds = (Object.keys(all) as CheckId[]).filter((id) => enabledChecks.has(id));
 
@@ -129,10 +123,27 @@ export const isCheck = (value: string): value is CheckId => (checkIds as string[
 export const checksInCategory = (category: CategoryId): CheckId[] =>
   checkIds.filter((id) => checks[id].categories.includes(category));
 
+// Follow common troubleshooting paths across categories, independent of list order.
+const relatedByCheck: Partial<Record<CheckId, CheckId[]>> = {
+  'get-ip': ['dns', 'dns-server', 'status'],
+  dns: ['get-ip', 'dns-server', 'txt-records', 'mail-config'],
+  'dns-server': ['dns', 'get-ip', 'caa-records'],
+  'txt-records': ['mail-config', 'dns', 'dns-server'],
+  'mail-config': ['txt-records', 'dns', 'dns-server'],
+  ssl: ['caa-records', 'hsts', 'redirects', 'http-security'],
+  'caa-records': ['ssl', 'dns', 'dns-server'],
+  hsts: ['ssl', 'redirects', 'http-security'],
+  'http-security': ['headers', 'hsts', 'cookies', 'security-txt'],
+  'security-txt': ['http-security', 'status', 'redirects'],
+  cookies: ['headers', 'http-security', 'ssl'],
+  headers: ['status', 'redirects', 'cookies', 'http-security'],
+  status: ['get-ip', 'redirects', 'headers', 'ssl'],
+  redirects: ['status', 'headers', 'hsts', 'linked-pages'],
+  'robots-txt': ['sitemap', 'linked-pages', 'status'],
+  sitemap: ['robots-txt', 'linked-pages', 'redirects'],
+  'linked-pages': ['sitemap', 'robots-txt', 'social-tags', 'redirects'],
+  'social-tags': ['linked-pages', 'status', 'robots-txt'],
+};
+
 export const relatedChecks = (id: CheckId, limit = 6): CheckId[] =>
-  checkIds
-    .filter(
-      (other) =>
-        other !== id && checks[other].categories.some((c) => checks[id].categories.includes(c)),
-    )
-    .slice(0, limit);
+  (relatedByCheck[id] ?? []).filter((other) => other !== id && isCheck(other)).slice(0, limit);

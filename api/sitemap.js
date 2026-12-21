@@ -1,124 +1,167 @@
 import xml2js from 'xml2js';
-import middleware from './_common/middleware.js';
+import { gunzip } from 'node:zlib';
+import { promisify } from 'node:util';
+import middleware, { TIMEOUT } from './_common/middleware.js';
 import { httpGet } from './_common/http.js';
-import { upstreamError } from './_common/upstream.js';
-import { createLogger } from './_common/logger.js';
 
-const log = createLogger('sitemap');
-const TIMEOUT = 6000;
-const MAX_DEPTH = 3;
-const MAX_CHILD_SITEMAPS = 25;
+const MAX_FILES = 25;
 const MAX_URLS = 5000;
-
-const HEADERS = { accept: 'application/xml, text/xml, application/rss+xml, */*;q=0.1' };
-
-// Reduce a target URL to its origin so child paths resolve cleanly
-const toOrigin = (url) => {
-  try {
-    return new URL(url).origin;
-  } catch {
-    return url.replace(/\/+$/, '');
-  }
+const MAX_DEPTH = 3;
+const options = {
+  timeout: 6000,
+  publicOnly: true,
+  headers: { accept: 'application/xml, text/xml, */*' },
 };
 
-// Fetch and parse XML in lenient mode so minor well-formedness errors do not abort
-const fetchSitemap = async (sitemapUrl) => {
-  const res = await httpGet(sitemapUrl, { timeout: TIMEOUT, headers: HEADERS });
-  return new xml2js.Parser({ strict: false, normalizeTags: true }).parseStringPromise(res.data);
+const decompress = promisify(gunzip);
+const validLocation = (loc) => {
+  if (typeof loc !== 'string') return false;
+  const value = loc.trim();
+  if (!/^https?:\/\/[^/\\?#]/i.test(value) || /[\s\\]/.test(value) || !URL.canParse(value))
+    return false;
+  const url = new URL(value);
+  return !url.username && !url.password;
 };
 
-// Pull the first Sitemap: directive out of robots.txt, if any
-const findSitemapInRobots = async (origin) => {
-  try {
-    const robots = await httpGet(`${origin}/robots.txt`, { timeout: TIMEOUT, headers: HEADERS });
-    for (const line of String(robots.data).split('\n')) {
-      if (line.toLowerCase().startsWith('sitemap:')) {
-        return line.split(/\s+/)[1]?.trim() || null;
-      }
-    }
-  } catch (error) {
-    log.debug(`robots.txt fetch failed for ${origin}`, error.message);
-  }
-  return null;
-};
-
-// Recursively flatten a sitemap-index into its child url sets
-const expandSitemap = async (parsed, depth) => {
-  if (!parsed?.sitemapindex?.sitemap || depth >= MAX_DEPTH) return parsed;
-  const children = parsed.sitemapindex.sitemap
-    .map((s) => s?.loc?.[0])
-    .filter(Boolean)
-    .slice(0, MAX_CHILD_SITEMAPS);
-  const fetched = await Promise.all(
-    children.map((loc) =>
-      fetchSitemap(loc).catch((error) => {
-        log.debug(`child sitemap failed for ${loc}`, error.message);
-        return null;
-      }),
-    ),
+// Limit both the wire body and inflated XML. Fetch may already have decoded Content-Encoding.
+const fetchMap = async (url, signal) => {
+  const { data } = await httpGet(url, { ...options, signal, binary: true });
+  signal.throwIfAborted();
+  const bytes =
+    data[0] === 0x1f && data[1] === 0x8b
+      ? await decompress(data, { maxOutputLength: 2 * 1024 * 1024 })
+      : data;
+  signal.throwIfAborted();
+  const xml = await new xml2js.Parser({ normalizeTags: true }).parseStringPromise(
+    bytes.toString('utf8'),
   );
-  const expanded = await Promise.all(
-    fetched.map((child) => (child ? expandSitemap(child, depth + 1) : null)),
-  );
-  const urls = expanded.flatMap((child) => child?.urlset?.url || []);
-  return {
-    sitemapindex: parsed.sitemapindex,
-    urlset: urls.length ? { url: urls } : undefined,
-    sources: children,
-  };
-};
-
-// Whether the parsed XML matched one of the canonical sitemap shapes
-const isValidSitemap = (p) => !!(p?.urlset?.url?.length || p?.sitemapindex?.sitemap?.length);
-
-// Keep only the four fields the frontend renders, dropping locale alternates and image/video extras
-const slimUrl = (u) => {
-  const out = { loc: u.loc };
-  if (u.lastmod) out.lastmod = u.lastmod;
-  if (u.changefreq) out.changefreq = u.changefreq;
-  if (u.priority) out.priority = u.priority;
-  return out;
-};
-
-// Drop bulky XML extensions and cap total entries so the JSON payload stays sane
-const slimResult = (r) => {
-  if (!r) return r;
-  const out = {};
-  if (r.urlset?.url) out.urlset = { url: r.urlset.url.slice(0, MAX_URLS).map(slimUrl) };
-  if (r.sitemapindex?.sitemap) {
-    out.sitemapindex = {
-      sitemap: r.sitemapindex.sitemap.map((s) => ({ loc: s.loc })),
-    };
-  }
-  if (r.sources) out.sources = r.sources;
-  return out;
-};
-
-// Try a candidate URL, return parsed result only when it looks like a real sitemap
-const tryFetch = async (target, label) => {
-  try {
-    const parsed = await fetchSitemap(target);
-    if (isValidSitemap(parsed)) return parsed;
-    log.debug(`${label} parsed but lacked urlset/sitemapindex (${target})`);
-  } catch (error) {
-    log.debug(`${label} fetch failed (${target})`, error.message);
-  }
-  return null;
+  if (!xml || (!Object.hasOwn(xml, 'sitemapindex') && !Object.hasOwn(xml, 'urlset')))
+    throw new Error('无效的站点地图');
+  return xml;
 };
 
 const sitemapHandler = async (url) => {
-  const origin = toOrigin(url);
-  let parsed = await tryFetch(`${origin}/sitemap.xml`, 'sitemap.xml');
-  if (!parsed) {
-    const fromRobots = await findSitemapInRobots(origin);
-    if (fromRobots) parsed = await tryFetch(fromRobots, 'robots-listed sitemap');
-  }
-  if (!parsed) return { skipped: 'No sitemap found for this site' };
+  // Leave time to serialize partial results before the platform timeout.
+  const budget = TIMEOUT - Math.min(1000, Math.ceil(TIMEOUT / 5));
+  const deadline = Date.now() + budget;
+  const signal = AbortSignal.timeout(budget);
+  const expired = () => signal.aborted || Date.now() >= deadline;
+  // DNS lookups may outlive fetch's signal. Stop waiting for them and never start a late fetch.
+  const withinBudget = async (task) => {
+    if (expired()) throw new Error('站点地图读取超时');
+    let onAbort;
+    const timeout = new Promise((_, reject) => {
+      onAbort = () => reject(signal.reason);
+      signal.addEventListener('abort', onAbort, { once: true });
+    });
+    try {
+      return await Promise.race([task(), timeout]);
+    } finally {
+      signal.removeEventListener('abort', onAbort);
+    }
+  };
+  const origin = new URL(url).origin;
+  const root = origin + '/sitemap.xml';
+  const queue = [];
+  const seen = new Set();
+  const pages = [];
+  const children = [];
+  const sources = [];
+  const warnings = new Set();
+  const noteError = (error) => {
+    if (error.code === 'BODY_TOO_LARGE' || error.code === 'ERR_BUFFER_TOO_LARGE')
+      warnings.add('单个文件或解压后的内容超过 2 MiB，已停止读取该文件。');
+    else if (typeof error.code === 'string' && error.code.startsWith('Z_'))
+      warnings.add('有 gzip 文件无法解压，请检查文件是否完整。');
+    else if (error.code === 'ECONNABORTED' || error.name === 'TimeoutError')
+      warnings.add('部分文件读取超时。');
+  };
+  let failed = 0;
+  let invalid = 0;
+  let limited = false;
+  const add = (loc, depth) => {
+    if (!validLocation(loc)) {
+      failed++;
+      return;
+    }
+    const item = loc.trim();
+    if (seen.has(item)) return;
+    if (depth > MAX_DEPTH || seen.size >= MAX_FILES + 1) {
+      limited = true;
+      return;
+    }
+    seen.add(item);
+    queue.push({ loc: item, depth });
+    if (depth > 0) children.push({ loc: [item] });
+  };
+
+  // Try the conventional file first, then all distinct declarations in robots.txt.
+  add(root, 0);
+  const consume = (xml, item) => {
+    sources.push(item.loc);
+    for (const map of xml.sitemapindex?.sitemap || []) add(map?.loc?.[0], item.depth + 1);
+    for (const entry of xml.urlset?.url || []) {
+      if (pages.length >= MAX_URLS) {
+        limited = true;
+        break;
+      }
+      const { loc, lastmod, changefreq, priority } = entry || {};
+      if (loc?.length !== 1 || !validLocation(loc[0])) {
+        invalid++;
+        continue;
+      }
+      pages.push({ loc: [loc[0].trim()], lastmod, changefreq, priority });
+    }
+  };
+  const first = queue.shift();
   try {
-    return slimResult(await expandSitemap(parsed, 0));
+    consume(await withinBudget(() => fetchMap(root, signal)), first);
   } catch (error) {
-    return upstreamError(error, 'Sitemap fetch');
+    noteError(error);
+    try {
+      const robots = await withinBudget(() =>
+        httpGet(origin + '/robots.txt', { ...options, signal }),
+      );
+      for (const line of String(robots.data).split('\n')) {
+        const match = /^\s*sitemap\s*:\s*(https?:\/\/[^\s#]+)/i.exec(line);
+        if (match) add(match[1], 0);
+      }
+    } catch (robotsError) {
+      noteError(robotsError);
+    }
   }
+
+  while (queue.length && pages.length < MAX_URLS && !expired()) {
+    const batch = queue.splice(0, 5);
+    const results = await Promise.allSettled(
+      batch.map((item) => withinBudget(() => fetchMap(item.loc, signal))),
+    );
+    results.forEach((result, i) => {
+      if (result.status === 'fulfilled') consume(result.value, batch[i]);
+      else {
+        failed++;
+        noteError(result.reason);
+      }
+    });
+  }
+  const timedOut = expired();
+  if (timedOut) warnings.add('已达到本次检测的时间上限，已停止读取后续文件。');
+  if (!sources.length)
+    return {
+      skipped:
+        [...warnings].join('') ||
+        '未读到有效的站点地图，请检查 /sitemap.xml 或 robots.txt 中的 Sitemap 声明。',
+    };
+  return {
+    sources,
+    failed,
+    invalid,
+    timedOut,
+    warnings: [...warnings],
+    limited: limited || (!timedOut && queue.length > 0),
+    urlset: { url: pages },
+    sitemapindex: { sitemap: children },
+  };
 };
 
 export const handler = middleware(sitemapHandler);

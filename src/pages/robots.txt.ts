@@ -8,6 +8,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 // Results pages (like /hsts/example.com) and the API run live scans, so bots skip them, but not /hsts/
 const scanPaths = ['check', ...categoryIds, ...checkIds].flatMap((tool) => [
   `Allow: ${base}/${tool}/$`,
+  `Allow: ${base}/${tool}/index.html$`,
   `Disallow: ${base}/${tool}/`,
 ]);
 

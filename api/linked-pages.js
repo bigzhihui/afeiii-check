@@ -1,53 +1,50 @@
 import * as cheerio from 'cheerio';
-import urlLib from 'url';
 import middleware from './_common/middleware.js';
-import { httpGet, isBotCheck, BOT_CHECK_ERROR } from './_common/http.js';
-import { upstreamError } from './_common/upstream.js';
+import { httpGet, isBotCheck } from './_common/http.js';
+
+const webLink = (raw, base) => {
+  try {
+    const dest = new URL(raw, base);
+    if (!['http:', 'https:'].includes(dest.protocol) || dest.username || dest.password) return;
+    dest.hash = '';
+    return dest;
+  } catch {
+    return;
+  }
+};
 
 const linkedPagesHandler = async (url) => {
-  let response;
   try {
-    response = await httpGet(url);
-  } catch (error) {
-    return upstreamError(error, 'Linked pages fetch');
-  }
-  if (isBotCheck(response)) return BOT_CHECK_ERROR;
-  const html = response.data;
-  const $ = cheerio.load(html);
-  const internalLinksMap = new Map();
-  const externalLinksMap = new Map();
-
-  // Get all links on the page
-  $('a[href]').each((i, link) => {
-    const href = $(link).attr('href');
-    const absoluteUrl = urlLib.resolve(url, href);
-
-    // Check if absolute / relative, append to appropriate map or increment occurrence count
-    if (absoluteUrl.startsWith(url)) {
-      const count = internalLinksMap.get(absoluteUrl) || 0;
-      internalLinksMap.set(absoluteUrl, count + 1);
-    } else if (href.startsWith('http://') || href.startsWith('https://')) {
-      const count = externalLinksMap.get(absoluteUrl) || 0;
-      externalLinksMap.set(absoluteUrl, count + 1);
+    const response = await httpGet(url, { publicOnly: true });
+    if (isBotCheck(response)) return { error: '目标网站返回验证页，无法统计原页面的链接。' };
+    if (
+      typeof response.data !== 'string' ||
+      !/html/i.test(response.headers['content-type'] || 'text/html')
+    ) {
+      return { error: '请填写返回 HTML 的页面网址。' };
     }
-  });
-
-  // Sort by most occurrences, remove supplicates, and convert to array
-  const internalLinks = [...internalLinksMap.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .map((entry) => entry[0]);
-  const externalLinks = [...externalLinksMap.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .map((entry) => entry[0]);
-
-  if (!internalLinks.length && !externalLinks.length) {
-    return {
-      skipped:
-        'No internal or external links found in the page HTML. ' +
-        'This often happens with single-page apps that render content client-side.',
-    };
+    const page = new URL(response.url || url);
+    const $ = cheerio.load(response.data);
+    const base = webLink($('base[href]').first().attr('href') || '', page) || page;
+    const counts = new Map();
+    let occurrences = 0;
+    $('a[href]').each((_, node) => {
+      const href = $(node).attr('href').trim();
+      if (!href || href.startsWith('#')) return;
+      const link = webLink(href, base);
+      if (!link) return;
+      occurrences++;
+      counts.set(link.href, (counts.get(link.href) || 0) + 1);
+    });
+    const internal = [];
+    const external = [];
+    for (const [href] of [...counts].sort((a, b) => b[1] - a[1])) {
+      (new URL(href).hostname === page.hostname ? internal : external).push(href);
+    }
+    return { pageUrl: page.href, internal, external, occurrences };
+  } catch {
+    return { error: '无法读取页面链接，请核对网址和访问权限。' };
   }
-  return { internal: internalLinks, external: externalLinks };
 };
 
 export const handler = middleware(linkedPagesHandler);

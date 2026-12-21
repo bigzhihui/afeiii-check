@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, type ReactNode } from 'react';
-import { useParams } from 'react-router';
+import { scanAddress } from 'client/utils/address-type-checker';
+import { useLocation, useParams } from 'react-router';
 import styled from '@emotion/styled';
 import { ToastContainer } from 'react-toastify';
 
@@ -25,6 +26,7 @@ import keys from 'client/utils/get-keys';
 import useJobs from 'client/hooks/useJobs';
 import { isCategory } from '@/data/categories';
 import { checks, isCheck } from '@/data/checks';
+import { reportFailure } from 'client/jobs/report';
 import { jobsFor, cardsFor } from 'client/jobs/registry';
 import { runAnalysis } from 'client/analysis/registry';
 
@@ -64,9 +66,13 @@ const makeActionButtons = (title: string, refresh: () => void, showInfo: () => v
 );
 
 const Results = (props: { address?: string }): JSX.Element => {
-  const { urlToScan, tool = '' } = useParams();
-  const address = props.address || urlToScan || '';
-  const addressType: AddressType = useMemo(() => determineAddressType(address), [address]);
+  const { urlToScan, tool = 'check' } = useParams();
+  const { hash } = useLocation();
+  const address = props.address || scanAddress(tool, urlToScan || '', hash);
+  const addressType: AddressType = useMemo(
+    () => (address ? determineAddressType(address) : 'err'),
+    [address],
+  );
   const [modalOpen, setModalOpen] = useState(false);
   const [modalContent, setModalContent] = useState<ReactNode>(<></>);
 
@@ -76,7 +82,7 @@ const Results = (props: { address?: string }): JSX.Element => {
   const activeJobs = useMemo(() => jobsFor({ category, check }), [category, check]);
   const activeCards = useMemo(() => cardsFor({ category, check }), [category, check]);
 
-  const { state: jobsState, retry, ipLookupError } = useJobs(address, addressType, activeJobs);
+  const { state: jobsState, retry } = useJobs(address, addressType, activeJobs);
 
   // Shape useJobs state for the existing ProgressBar contract
   const loadingJobs: LoadingJob[] = useMemo(
@@ -89,10 +95,10 @@ const Results = (props: { address?: string }): JSX.Element => {
           state: e.state,
           error: e.error,
           timeTaken: e.timeTaken,
-          retry: () => retry(id),
+          retry: id === 'get-ip' && addressType !== 'url' ? undefined : () => retry(id),
         };
       }),
-    [jobsState, retry, activeCards],
+    [jobsState, retry, activeCards, addressType],
   );
 
   // Expose successful job results on window.webCheck for debugging
@@ -136,34 +142,12 @@ const Results = (props: { address?: string }): JSX.Element => {
   const settled = loadingJobs.filter((j) => j.state !== 'loading').length;
   const loading = settled < Math.min(35, loadingJobs.length);
 
-  // Detect a catastrophic API outage when the bulk of settled jobs error or time out
-  const apiUnreachable = useMemo(() => {
-    const entries = Object.values(jobsState);
-    const settled = entries.filter((e) => e?.state !== 'loading');
-    const dead = settled.filter((e) => e?.state === 'error' || e?.state === 'timed-out');
-    return settled.length >= entries.length / 2 && dead.length / settled.length >= 0.9;
-  }, [jobsState]);
-
-  // Every check settled as skipped, e.g. when the admin has blocked the target host
-  const allSkipped = useMemo(() => {
-    const entries = Object.values(jobsState);
-    return entries.length > 0 && entries.every((e) => e?.state === 'skipped');
-  }, [jobsState]);
-  const skipReason = allSkipped ? Object.values(jobsState).find((e) => e?.error)?.error : undefined;
-
-  // Pick the highest-priority error state, if any
-  let errorKind: 'invalid' | 'unreachable' | 'api-down' | 'disabled' | 'blocked' | null = null;
-  if (keys.disableEverything) {
-    errorKind = 'disabled';
-  } else if (addressType === 'err') {
-    errorKind = 'invalid';
-  } else if (ipLookupError) {
-    errorKind = 'unreachable';
-  } else if (allSkipped) {
-    errorKind = 'blocked';
-  } else if (apiUnreachable) {
-    errorKind = 'api-down';
-  }
+  const failure = reportFailure(jobsState);
+  const errorKind = keys.disableEverything
+    ? 'disabled'
+    : addressType === 'err'
+      ? 'invalid'
+      : failure?.kind;
 
   const jumpToCard = (id: string) => {
     const el = document.getElementById(`card-${id}`);
@@ -177,9 +161,10 @@ const Results = (props: { address?: string }): JSX.Element => {
 
   return (
     <ResultsOuter>
-      {errorKind && (
-        <NoResults kind={errorKind} address={address} error={ipLookupError || skipReason} />
+      {address.includes('://') && (
+        <p style={{ overflowWrap: 'anywhere' }}>本次检测网址　{address}</p>
       )}
+      {errorKind && <NoResults kind={errorKind} address={address} error={failure?.error} />}
       <ProgressBar loadStatus={loadingJobs} showModal={showErrorModal} showJobDocs={showInfo} />
       <Loader show={loading} jobs={loadingJobs} />
       {!errorKind && (
@@ -218,7 +203,7 @@ const Results = (props: { address?: string }): JSX.Element => {
       )}
       {!loading && (
         <AdditionalResources
-          url={address}
+          url={urlToScan || address}
           categories={check ? checks[check].categories : category && [category]}
         />
       )}

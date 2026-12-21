@@ -1,29 +1,24 @@
-import type { Analyzer } from '../types';
+import type { Analyzer, Result } from '../types';
 
-// Warn when no CAA issue tag limits which CAs can issue certificates
-const caaRecords: Analyzer = (d) => {
-  const records: any[] = Array.isArray(d.records) ? d.records : [];
-  const issue = records.filter((r) => r.tag === 'issue');
-  if (!issue.length) {
-    return [
-      {
-        severity: 'warning',
-        title: records.length ? 'CAA 记录未包含 issue 标记' : '未设置 CAA 记录',
-        detail: '域名未限制可为其签发证书的证书机构',
-      },
-    ];
-  }
-  const issuers = [...new Set(issue.map((r) => r.value.split(';')[0].trim()).filter(Boolean))];
-  if (!issuers.length) {
-    return [{ severity: 'info', title: 'CAA 已禁止所有证书机构签发证书' }];
-  }
-  return [
-    {
-      severity: 'pass',
-      title: `CAA 将证书签发限制为 ${issuers.length} 家证书机构`,
-      detail: issuers.join(', '),
-    },
+interface Property {
+  tag: string;
+  value: string;
+}
+export const issuance = (records: Property[], wildcard = false): Result => {
+  const tag = wildcard && records.some((r) => r.tag === 'issuewild') ? 'issuewild' : 'issue';
+  const rules = records.filter((r) => r.tag === tag);
+  const label = wildcard ? '通配符证书' : '普通证书';
+  if (!rules.length) return { severity: 'info', title: `${label}未发现 ${tag} 签发限制` };
+  const names = [
+    ...new Set(rules.map((r) => r.value.split(';')[0].trim().toLowerCase()).filter(Boolean)),
   ];
+  if (!names.length) return { severity: 'info', title: `${label}未授权任何签发机构（${tag}）` };
+  return {
+    severity: 'info',
+    title: `${label}使用 ${tag}，列出 ${names.length} 个机构域名`,
+    detail: names.join('、'),
+  };
 };
 
+const caaRecords: Analyzer = ({ records = [] }) => [issuance(records), issuance(records, true)];
 export default caaRecords;

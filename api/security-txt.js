@@ -1,79 +1,71 @@
-import { URL } from 'url';
 import middleware from './_common/middleware.js';
-import { httpGet, isBotCheck, BOT_CHECK_ERROR, APP_UA, UA } from './_common/http.js';
-import { upstreamError } from './_common/upstream.js';
+import { httpGet, isBotCheck, APP_UA } from './_common/http.js';
 
-// RFC 9116 recommends .well-known first, legacy /security.txt as fallback
-const SECURITY_TXT_PATHS = ['/.well-known/security.txt', '/security.txt'];
-
-const TIMEOUT = 8000;
-
-// Read each "Name: value" line into fields, numbering repeated names
-const parseResult = (result) => {
-  const output = {};
-  const counts = {};
-  for (const line of result.split(/\r?\n/)) {
-    const i = line.indexOf(': ');
-    if (i < 1 || line.startsWith('#')) continue;
-    let key = line.slice(0, i).trim();
-    if (Object.hasOwn(output, key)) {
-      counts[key] = (counts[key] ?? 0) + 1;
-      key += counts[key];
-    }
-    output[key] = line.slice(i + 2).trim();
+const paths = ['/.well-known/security.txt', '/security.txt'];
+const parseFields = (content) => {
+  const fields = Object.create(null);
+  const counts = new Map();
+  for (const line of content.split(/\r?\n/)) {
+    if (line.startsWith('-----BEGIN PGP SIGNATURE-----')) break;
+    const match = /^([a-z][a-z0-9-]*):[ \t]*(.+)$/i.exec(line);
+    if (!match || !match[2].trim()) continue;
+    const key = match[1].toLowerCase();
+    if (key === 'hash') continue;
+    const count = counts.get(key) || 0;
+    counts.set(key, count + 1);
+    fields[match[1] + (count || '')] = match[2].trim();
   }
-  return output;
+  return fields;
 };
 
-const isPgpSigned = (result) => {
-  if (result.includes('-----BEGIN PGP SIGNED MESSAGE-----')) {
-    return true;
-  }
-  return false;
-};
-
-// Look for security.txt at the standard path, then the legacy one
-const securityTxtHandler = async (urlParam) => {
-  let url;
-  try {
-    url = new URL(urlParam.includes('://') ? urlParam : 'https://' + urlParam);
-  } catch (error) {
-    throw new Error('Invalid URL format');
-  }
-  url.pathname = '';
-
-  for (const path of SECURITY_TXT_PATHS) {
-    const isStandard = path === SECURITY_TXT_PATHS[0];
-    let res;
+const securityTxtHandler = async (url) => {
+  const base = 'https://' + new URL(url).hostname;
+  let invalid = false;
+  for (const path of paths) {
+    let response;
     try {
-      res = await fetchSecurityTxt(url, path);
-    } catch (error) {
-      return isStandard ? upstreamError(error, 'security.txt check') : { isPresent: false };
+      response = await httpGet(base + path, {
+        publicOnly: true,
+        httpsOnly: true,
+        timeout: 8000,
+        headers: { 'user-agent': APP_UA },
+        validateStatus: () => true,
+      });
+    } catch {
+      return { error: 'security.txt 请求未完成，请核对 HTTPS 和跳转地址。' };
     }
-    if (isStandard && isBotCheck(res)) return BOT_CHECK_ERROR;
-    const result = res.status === 200 && typeof res.data === 'string' ? res.data : null;
-    if (result && result.toLowerCase().includes('<html')) continue;
-    if (result) {
-      return {
-        isPresent: true,
-        foundIn: path,
-        content: result,
-        isPgpSigned: isPgpSigned(result),
-        fields: parseResult(result),
-      };
+    if (isBotCheck(response)) return { error: '目标返回验证页，无法确认文件内容。' };
+    if ([404, 410].includes(response.status)) continue;
+    if (response.status !== 200)
+      return { error: `读取 ${path} 时收到 HTTP ${response.status}，无法确认文件是否存在。` };
+    const content = typeof response.data === 'string' ? response.data : '';
+    const fields = parseFields(content);
+    if (
+      !/^text\/plain(?:\s*;|$)/i.test(response.headers['content-type'] || '') ||
+      /^\s*</.test(content) ||
+      !Object.keys(fields).some((k) =>
+        /^(contact|expires|policy|encryption|acknowledgments|preferred-languages|canonical|hiring|csaf)$/i.test(
+          k,
+        ),
+      )
+    ) {
+      invalid = true;
+      continue;
     }
+    return {
+      isPresent: true,
+      foundIn: path,
+      pageUrl: response.url,
+      content,
+      fields,
+      isPgpSigned:
+        content.includes('-----BEGIN PGP SIGNED MESSAGE-----') &&
+        content.includes('-----BEGIN PGP SIGNATURE-----'),
+    };
   }
-
-  return { isPresent: false };
-};
-
-// Fetch one path as web-check, then as a browser if that's refused or gets no answer
-const fetchSecurityTxt = async (baseURL, path) => {
-  const url = new URL(path, baseURL).href;
-  const get = (ua) =>
-    httpGet(url, { headers: { 'user-agent': ua }, timeout: TIMEOUT, validateStatus: () => true });
-  const res = await get(APP_UA).catch(() => null);
-  return res && res.status !== 403 && !isBotCheck(res) ? res : get(UA);
+  return invalid
+    ? { error: '返回内容不是可识别的 security.txt，请检查字段和 text/plain 内容类型。' }
+    : { isPresent: false };
 };
 
 export const handler = middleware(securityTxtHandler);

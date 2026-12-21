@@ -1,4 +1,5 @@
 ---
+import CategoryLinks from '@components/category/CategoryLinks.astro';
 import PageLayout from '@layouts/Page.astro';
 import ScanForm from '@components/form/ScanForm.astro';
 import { checks, checkIds } from '@/data/checks';
@@ -15,17 +16,19 @@ import { site } from '@/data/afeiii';
     <ScanForm label="网站域名或网址" buttonLabel="开始检测" showCategories />
     <p class="note">检测公网网站的 HTTP/HTTPS 服务。结果来自检测时的公开响应，供排查参考。</p>
   </section>
+  <CategoryLinks heading="按分类查看" />
   <section class="checks">
-    <h2>可以检测什么</h2>
+    <div class="checks-heading">
+      <h2>可以检测什么</h2>
+      <a href="/checks">全部检测项目 →</a>
+    </div>
     <div class="grid">
-      {checkIds
-        .filter((id) => id !== 'get-ip')
-        .map((id) => (
-          <a class="check-card" href={`/${id}`}>
-            <h3>{checks[id].title}</h3>
-            <p>{checks[id].summary}</p>
-          </a>
-        ))}
+      {checkIds.map((id) => (
+        <a class="check-card" href={`/${id}`}>
+          <h3>{checks[id].title}</h3>
+          <p>{checks[id].summary}</p>
+        </a>
+      ))}
     </div>
   </section>
   <section class="help">
@@ -67,6 +70,17 @@ import { site } from '@/data/afeiii';
   .note {
     font-size: 0.85rem;
     margin-top: 1rem;
+  }
+  .checks-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    column-gap: 1rem;
+    margin-bottom: 1rem;
+  }
+  .checks-heading h2 {
+    margin: 0;
   }
   .grid {
     display: grid;

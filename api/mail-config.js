@@ -71,19 +71,25 @@ const keyBits = (base64) => {
 // Look up each selector, keeping the first live DKIM key found on it
 const findDkim = async (domain) => {
   const checks = DKIM_SELECTORS.map(async (selector) => {
-    const records = await safeTxt(`${selector}._domainkey.${domain}`).catch(() => []);
+    const records = await safeTxt(`${selector}._domainkey.${domain}`);
     const record = records.find((chunks) => isDkimKey(chunks.join('')));
     return record && { selector, record, bits: keyBits(parseTags(record.join('')).p) };
   });
-  return (await Promise.all(checks)).filter(Boolean);
+  const results = await Promise.allSettled(checks);
+  const keys = results.flatMap((result) =>
+    result.status === 'fulfilled' && result.value ? [result.value] : [],
+  );
+  return { keys, failed: results.filter((result) => result.status === 'rejected').length };
 };
 
 // Keep only the records that start with the given version tag
 const withPrefix = (records, prefix) =>
-  records.filter((chunks) => chunks.join('').toLowerCase().startsWith(prefix));
+  records.filter((chunks) => {
+    const value = chunks.join('').toLowerCase();
+    return value.startsWith(prefix) && /^[;\s]?$/.test(value.charAt(prefix.length));
+  });
 
-const getSpf = async (domain) =>
-  withPrefix(await safeTxt(domain).catch(() => []), 'v=spf1')[0]?.join('') || '';
+const getSpf = async (domain) => withPrefix(await safeTxt(domain), 'v=spf1')[0]?.join('') || '';
 
 const LOOKUP_TERMS = ['include', 'redirect', 'a', 'mx', 'ptr', 'exists'];
 
@@ -129,8 +135,10 @@ const MX_PROVIDERS = [
 const detectProviders = (mxRecords) => {
   const seen = new Set();
   return mxRecords.reduce((out, { exchange }) => {
-    const host = exchange.toLowerCase();
-    const match = MX_PROVIDERS.find(([endings]) => endings.some((end) => host.endsWith(end)));
+    const host = exchange.toLowerCase().replace(/\.$/, '');
+    const match = MX_PROVIDERS.find(([endings]) =>
+      endings.some((end) => host === end || host.endsWith('.' + end)),
+    );
     if (match && !seen.has(match[1])) {
       seen.add(match[1]);
       out.push({ provider: match[1], value: exchange });
@@ -141,7 +149,7 @@ const detectProviders = (mxRecords) => {
 
 // Read the MTA-STS policy a domain publishes, if its DNS record says it has one
 const getMtaSts = async (domain) => {
-  const records = withPrefix(await safeTxt(`_mta-sts.${domain}`).catch(() => []), 'v=stsv1');
+  const records = withPrefix(await safeTxt(`_mta-sts.${domain}`), 'v=stsv1');
   if (!records.length) return undefined;
   const res = await httpGet(`https://mta-sts.${domain}/.well-known/mta-sts.txt`, {
     timeout: 8000,
@@ -175,59 +183,66 @@ const findDane = async (mxRecords) => {
         params: { name: `_25._tcp.${host}`, type: 'TLSA' },
         timeout: 5000,
       }).then(
-        ({ data }) => data.AD === true && !!data.Answer?.some((record) => record.type === 52),
-        () => false,
+        ({ data }) => {
+          if (data.Status === 3) return false;
+          if (data.Status !== 0) return null;
+          return data.AD === true && !!data.Answer?.some((record) => record.type === 52);
+        },
+        () => null,
       ),
     ),
   );
-  return hosts.filter((_, i) => signed[i]);
+  return { dane: hosts.filter((_, i) => signed[i]), daneIncomplete: signed.includes(null) };
 };
 
 const mailConfigHandler = async (url) => {
   const { hostname: domain } = parseTarget(url);
   const parent = baseDomain(domain);
   try {
-    const [mxRecords, rootTxt, ownDmarcTxt, parentDmarcTxt, bimiTxt, tlsRptTxt, dkim, mtaSts] =
+    const [mxRecords, rootTxt, ownDmarcTxt, bimiTxt, tlsRptTxt, dkimResult, mtaSts] =
       await Promise.all([
         safeMx(domain),
         safeTxt(domain),
         safeTxt(`_dmarc.${domain}`),
-        parent === domain ? [] : safeTxt(`_dmarc.${parent}`),
         safeTxt(`default._bimi.${domain}`),
-        safeTxt(`_smtp._tls.${domain}`).catch(() => []),
+        safeTxt(`_smtp._tls.${domain}`).catch(() => null),
         findDkim(domain),
-        getMtaSts(domain),
+        getMtaSts(domain).catch(() => null),
       ]);
+    const dkim = dkimResult.keys;
     const spf = withPrefix(rootTxt, 'v=spf1');
     const dmarc = withPrefix(ownDmarcTxt, 'v=dmarc1');
-    const parentDmarc = dmarc.length ? [] : withPrefix(parentDmarcTxt, 'v=dmarc1');
-
-    if (!mxRecords.length && !spf.length && !dmarc.length && parent !== domain) {
-      return { skipped: '此域名未使用邮件服务器，已跳过邮件配置检测' };
-    }
+    const parentDmarc =
+      dmarc.length || domain === parent
+        ? []
+        : withPrefix(await safeTxt(`_dmarc.${parent}`), 'v=dmarc1');
 
     return {
-      mxRecords,
+      domain,
+      dkimChecked: DKIM_SELECTORS.length,
+      dkimFailed: dkimResult.failed,
+      mxRecords: mxRecords.sort((a, b) => a.priority - b.priority),
       txtRecords: [
         ...spf,
         ...dmarc,
         ...parentDmarc,
         ...withPrefix(bimiTxt, 'v=bimi1'),
-        ...withPrefix(tlsRptTxt, 'v=tlsrptv1'),
+        ...withPrefix(tlsRptTxt || [], 'v=tlsrptv1'),
         ...dkim.map(({ record }) => record),
       ],
       dmarcDomain: parentDmarc.length ? parent : undefined,
-      spfLookups: spf.length === 1 ? await countSpfLookups(spf[0].join('')) : 0,
+      spfLookups: spf.length === 1 ? await countSpfLookups(spf[0].join('')).catch(() => null) : 0,
       dkim: dkim.map(({ selector, bits }) => ({ selector, bits })),
       mtaSts,
-      dane: await findDane(mxRecords),
+      tlsRptFailed: tlsRptTxt === null,
+      ...(await findDane(mxRecords)),
       mailServices: detectProviders(mxRecords),
     };
   } catch (error) {
     if (error.code === 'ENOTFOUND') {
-      return { skipped: '此域名未使用邮件服务器，已跳过邮件配置检测' };
+      return { skipped: '未能解析邮件域名，请确认填写的是邮箱 @ 后的域名。' };
     }
-    return { error: `邮件配置查询失败：${error.message}` };
+    return { error: '邮件记录查询未完成，请稍后重试。' };
   }
 };
 

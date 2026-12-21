@@ -1,67 +1,65 @@
 import { Card, Note } from 'client/components/Form/Card';
 import Row, { Section } from 'client/components/Form/Row';
-import { fromFinding } from 'client/components/misc/Icon';
-import { getPath } from 'client/utils/result-processor';
-import { checkContact, checkExpires, getField } from 'client/analysis/rules/security-txt';
+import { checkContact, checkExpires } from 'client/analysis/rules/security-txt';
 
+const labels: Record<string, string> = {
+  contact: '联系方式',
+  expires: '到期时间',
+  encryption: '加密密钥地址',
+  policy: '披露政策',
+  acknowledgments: '致谢',
+  canonical: '规范地址',
+  'preferred-languages': '首选语言',
+  hiring: '招聘',
+  csaf: '安全公告',
+};
 const SecurityTxtCard = (props: { data: any; title: string; actionButtons: any }): JSX.Element => {
-  const { isPresent, foundIn, isPgpSigned, fields = {}, content } = props.data;
-  const contact = checkContact(fields);
+  const { isPresent, foundIn, pageUrl, isPgpSigned, fields = {}, content } = props.data;
   const expires = checkExpires(fields);
   return (
     <Card heading={props.title} actionButtons={props.actionButtons}>
       <Row
-        lbl="是否存在"
-        val={!!isPresent}
-        status={isPresent ? 'pass' : 'warning'}
+        lbl="读取结果"
+        val={isPresent ? '找到文件' : '两个路径均未找到文件'}
         term="security-txt"
       />
       {isPresent && (
         <>
-          <Row lbl="文件位置" val={foundIn} />
-          <Row
-            lbl="是否有 PGP 签名"
-            val={!!isPgpSigned}
-            status={isPgpSigned ? 'pass' : 'info'}
-            term="security-txt-signature"
-          />
-          {contact && (
-            <Row
-              lbl="联系方式"
-              val="未设置"
-              term="security-txt-contact"
-              {...fromFinding(contact)}
-            />
+          <Row lbl="最终地址" plaintext={pageUrl} />
+          {foundIn === '/security.txt' && (
+            <Note>本次从旧路径读取，请核对 /.well-known/security.txt。</Note>
           )}
-          {!getField(fields, 'expires') && (
-            <Row
-              lbl="到期日期"
-              val="未设置"
-              term="security-txt-expires"
-              {...fromFinding(expires)}
-            />
-          )}
-          {Object.entries(fields).map(([field, value]: [string, any]) => {
-            const isLink = value.includes('http');
+          {checkContact(fields) && <Row lbl="联系方式" val="未设置" term="security-txt-contact" />}
+          {Object.entries(fields).map(([field, value]) => {
+            const key = field.replace(/\d+$/, '').toLowerCase();
+            const label = Object.hasOwn(labels, key) ? labels[key] : field;
             return (
               <Row
                 key={field}
-                lbl={field}
-                val={isLink ? getPath(value) : value}
-                link={isLink ? value : undefined}
-                term="security-txt-expires"
-                {...fromFinding(field.toLowerCase() === 'expires' ? expires : null)}
+                lbl={label}
+                plaintext={String(value)}
+                term={
+                  key === 'contact'
+                    ? 'security-txt-contact'
+                    : key === 'expires'
+                      ? 'security-txt-expires'
+                      : undefined
+                }
               />
             );
           })}
+          {expires && <p>{expires.title}</p>}
+          <Row
+            lbl="PGP 签名标记"
+            val={isPgpSigned ? '已发现，未验签' : '未发现'}
+            term="security-txt-signature"
+          />
           <Section title="查看完整原文" collapsible>
             <Row plaintext={content} />
           </Section>
         </>
       )}
-      {!isPresent && <Note>security.txt 用于告知安全研究人员如何联系网站并报告安全问题。</Note>}
     </Card>
   );
 };
-
 export default SecurityTxtCard;

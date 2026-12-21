@@ -4,7 +4,7 @@ import NavBar from '@components/scafold/Nav.astro';
 import Footer from '@components/scafold/Footer.astro';
 import ScanForm from '@components/form/ScanForm.astro';
 import Main from '../client/main.tsx';
-import { determineAddressType } from '../client/utils/address-type-checker';
+import { determineAddressType, scanAddress } from '../client/utils/address-type-checker';
 import '../client/styles/index.css';
 
 interface Props {
@@ -17,7 +17,10 @@ interface Props {
 const { target, tool, ...page } = Astro.props;
 
 // Scanned site for the header, when the path holds a single address
-const site = target?.includes('/') ? undefined : target?.replace(/^www\./, '');
+if (target && !scanAddress(Astro.params.tool || 'check', target, '')) {
+  return Astro.redirect(tool?.href || '/');
+}
+const site = target?.includes('/') ? undefined : target;
 ---
 
 <PageLayout {...page}>
@@ -54,11 +57,15 @@ const site = target?.includes('/') ? undefined : target?.replace(/^www\./, '');
     <NavBar slot="nav" />
   )}
   <div class="scan-again">
-    <ScanForm label="检测其他网站" buttonLabel="开始检测" />
-    <a class="retry-current" href={Astro.url.pathname} data-astro-reload>
-      重新检测当前网站
-    </a>
+    <ScanForm tool={Astro.params.tool} label="检测其他网站" buttonLabel="开始检测" />
+    <button class="retry-current" type="button">重新检测当前网站</button>
   </div>
+  <script>
+    document.addEventListener('astro:page-load', () => {
+      const retry = document.querySelector<HTMLButtonElement>('.retry-current');
+      if (retry) retry.onclick = () => window.location.reload();
+    });
+  </script>
   <Main client:only="react" />
   <Footer slot="footer" miniView />
 </PageLayout>
@@ -80,6 +87,9 @@ const site = target?.includes('/') ? undefined : target?.replace(/^www\./, '');
     }
 
     .retry-current {
+      background: none;
+      border: 0;
+      cursor: pointer;
       align-self: center;
       color: var(--primary);
       font-size: 0.9rem;

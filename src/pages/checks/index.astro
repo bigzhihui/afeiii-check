@@ -1,4 +1,5 @@
 ---
+import CategoryLinks from '@components/category/CategoryLinks.astro';
 import PageLayout from '@layouts/Page.astro';
 import { checks, checkIds } from '@/data/checks';
 ---
@@ -8,7 +9,9 @@ import { checks, checkIds } from '@/data/checks';
   description="查看本站已启用的网站基础检测项目，了解各项查询内容、适用范围，并进入对应的单项检测入口。"
 >
   <h1>检测项目说明</h1>
-  <p>本站提供以下公网网站基础检测。选择项目可查看说明并单独检测。</p>
+  <p>如果还不确定从哪一项开始，可以先按问题选择分类。已知要查的项目可以直接单独运行。</p>
+  <CategoryLinks heading="按问题选择分类" />
+  <h2>单项检测</h2>
   <ul>
     {checkIds.map((id) => (
       <li>
