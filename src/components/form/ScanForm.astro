@@ -16,6 +16,7 @@ const { tool, label, buttonLabel = '开始检测', showCategories = false } = As
 
 <form class="scan-form" action="/check" autocomplete="off" data-tool={tool}>
   <label for="url-input">{label}</label>
+  <small>仅检测自己管理或已获授权的公网网站。请勿填写私人链接、登录凭据或带有令牌的网址。</small>
   <div class="controls">
     <AnimatedInput example={tool && isCategory(tool) ? categories[tool].placeholder : undefined} />
     <AnimatedButton label={buttonLabel}>

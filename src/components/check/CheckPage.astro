@@ -66,9 +66,6 @@ const terms = Object.entries(glossary).filter(([, term]) => term.check === check
     <p class="summary">{info.summary}</p>
     <PillLinks links={tags} />
     <ScanForm tool={check} label={scanLabels[check] ?? `输入网址，检测${info.title}`} />
-    {info.example && (
-      <small>仅检测公网网站。请勿填写私人链接、登录凭据或带有令牌的网址。</small>
-    )}
   </section>
 
   <div class="body">

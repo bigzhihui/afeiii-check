@@ -83,6 +83,9 @@ const ViewRaw = (props: { everything: { id: string; result: any }[] }) => {
   };
   return (
     <Card heading="查看与下载检测数据" styles={CardStyles}>
+      <small>
+        在线查看或更新会把整份报告发送给第三方 JSON Hero。含私密网址或参数时，请只下载 JSON。
+      </small>
       <div className="controls">
         <Button onClick={handleDownload}>下载 JSON</Button>
         <Button onClick={fetchResultsUrl}>{resultUrl ? '更新在线结果' : '在线查看'}</Button>
@@ -97,9 +100,6 @@ const ViewRaw = (props: { everything: { id: string; result: any }[] }) => {
         </>
       )}
       {error && <p className="error">{error}</p>}
-      <small>
-        下载的数据为 JSON 格式，可导入其他程序继续分析。在线查看使用第三方服务 JSON Hero。
-      </small>
     </Card>
   );
 };
