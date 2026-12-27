@@ -1,4 +1,5 @@
 ---
+import { advertising, portalPrivacy, supportEmail } from '@/client/afeiii-links.json';
 import PageLayout from '@layouts/Page.astro';
 ---
 
@@ -29,15 +30,15 @@ import PageLayout from '@layouts/Page.astro';
     <p>
       发送反馈时会提交描述和选填邮箱，请勿附上私密网址或令牌。匿名操作统计默认关闭，开启后只记录操作阶段等信息，不包含检测目标。
       本站目前未接入 Google AdSense，开启统计不代表同意广告。详见
-      <a href="https://afeiii.com/privacy/#advertising">广告、Cookie 与选择权</a>。
+      <a href={advertising}>广告、Cookie 与选择权</a>。
     </p>
     <h2>公开页面访问统计</h2>
-    <p>公开说明页使用 Cloudflare Web Analytics 了解访问和加载性能，不使用统计 Cookie，不直接在检测结果页加载，不采集表单输入或检测结果。详情见 <a href="https://afeiii.com/privacy/">主站隐私说明</a>。</p>
+    <p>公开说明页使用 Cloudflare Web Analytics 了解访问和加载性能，不使用统计 Cookie，不直接在检测结果页加载，不采集表单输入或检测结果。详情见 <a href={portalPrivacy}>主站隐私说明</a>。</p>
     <h2>公开信息与联系</h2>
     <p>
       DNS
       查询会由解析服务处理，检测会向目标公网网站发送请求。当前未接入上游的访问统计脚本。隐私相关咨询请联系
-      support@afeiii.com。
+      <a href={`mailto:${supportEmail}`}>{supportEmail}</a>。
     </p>
   </article>
 </PageLayout>

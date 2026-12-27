@@ -6,7 +6,9 @@ const read = path => readFileSync(path, 'utf8');
 
 test('report disclosure precedes sharing and distinguishes local download', () => {
   const page = read('src/pages/privacy-policy.astro');
-  for (const term of ['JSON Hero', '下载 JSON', '在线查看', 'https://afeiii.com/privacy/#advertising']) assert.ok(page.includes(term), term);
+  const links = JSON.parse(read('src/client/afeiii-links.json'));
+  assert.equal(links.advertising, 'https://afeiii.com/privacy/#advertising');
+  for (const term of ['JSON Hero', '下载 JSON', '在线查看', 'href={advertising}', 'href={portalPrivacy}']) assert.ok(page.includes(term), term);
   const view = read('src/client/components/misc/ViewRaw.tsx');
   assert.match(view, /发送.*JSON Hero[\s\S]*<Button onClick=\{fetchResultsUrl\}/);
 });

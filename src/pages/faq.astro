@@ -1,4 +1,5 @@
 ---
+import { supportEmail } from '@/client/afeiii-links.json';
 import PageLayout from '@layouts/Page.astro';
 ---
 
@@ -22,7 +23,7 @@ import PageLayout from '@layouts/Page.astro';
     <h2>结果会被搜索引擎收录吗？</h2>
     <p>检测结果页与 API 不供搜索索引，本站不将检测结果保存为公开报告。</p>
     <h2>如何反馈问题？</h2>
-    <p>请将检测项目、发生时间和不含私密参数的网址发至 support@afeiii.com。</p>
+    <p>请将检测项目、发生时间和不含私密参数的网址发至 <a href={`mailto:${supportEmail}`}>{supportEmail}</a>。</p>
   </article>
 </PageLayout>
 <style>

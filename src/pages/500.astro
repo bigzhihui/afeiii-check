@@ -1,9 +1,10 @@
 ---
+import { supportEmail } from '@/client/afeiii-links.json';
 import PageLayout from '@layouts/Page.astro';
 ---
 
 <PageLayout title="页面暂时不可用 | 十三月网站检测">
   <h1>页面暂时不可用</h1>
-  <p>请稍后重试，或联系 support@afeiii.com 反馈问题。</p>
+  <p>请稍后重试，或联系 <a href={`mailto:${supportEmail}`}>{supportEmail}</a> 反馈问题。</p>
   <a href="/">返回首页 →</a>
 </PageLayout>
