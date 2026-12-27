@@ -97,7 +97,11 @@ const useJobs = (address: string, addressType: AddressType, jobs: JobSpec[]) => 
         signal: controller.signal,
       };
       const backgroundLookup = job.id === 'get-ip' && !cardIds.length;
-      const usage = backgroundLookup ? null : usageOperation('scan');
+      // job.id comes from the enabled registry, never from the address being checked.
+      const usage = backgroundLookup ? null : usageOperation(job.id);
+      controller.signal.addEventListener('abort', () => {
+        if (controller.signal.reason?.name === 'TimeoutError') usage?.failure();
+      }, { once: true });
       job
         .fetcher(ctx)
         .then((raw: any) => {
@@ -247,7 +251,7 @@ const useJobs = (address: string, addressType: AddressType, jobs: JobSpec[]) => 
       });
       stuck.forEach((id) => {
         const owner = jobs.find((j) => j.cards.some((c) => c.id === id));
-        if (owner) controllers.current[owner.id]?.abort();
+        if (owner) controllers.current[owner.id]?.abort(new DOMException('Check deadline', 'TimeoutError'));
       });
     }, budget);
     return () => clearTimeout(timer);

@@ -6,6 +6,8 @@ RUN yarn install --frozen-lockfile --network-timeout 100000 && yarn cache clean
 COPY . .
 ENV SITE_URL=https://check.afeiii.com PLATFORM=node ENABLE_ANALYTICS=false PUBLIC_API_TIMEOUT_LIMIT=45000
 RUN yarn test:public && yarn lint && yarn build
+ARG REVISION
+RUN node scripts/version-assets.mjs --stamp dist/client
 
 FROM node:24.16.0-bookworm-slim@sha256:2c87ef9bd3c6a3bd4b472b4bec2ce9d16354b0c574f736c476489d09f560a203
 ENV NODE_ENV=production PUPPETEER_SKIP_DOWNLOAD=true NODE_CHROMIUM_SKIP_INSTALL=true

@@ -36,7 +36,7 @@ docker build -f deploy/Dockerfile --build-arg REVISION="$(git rev-parse HEAD)" -
 
 部署 `web-check-egress.sh`、`web-check-egress.service` 和 `web-check.service` 后，由 systemd 管理服务启动顺序；先加载专用 bridge 的出站限制，再启动应用。不要绕过 systemd 单独运行 Compose。该策略只维护 `AFEIII-WEBCHECK`、`AFEIII-WEBCHECK-HOST` 两条链及对应 bridge 入口，不改变其他服务的规则。
 
-`deploy/Caddyfile` 是本站独立配置片段。当前按 DNS 直连服务器配置客户端 IP；将来启用 Cloudflare 代理前，应先配置可信代理与真实访客 IP 传递，再验收限流。
+`deploy/Caddyfile` 是本站独立配置片段。正式站通过 Cloudflare 代理访问。保留 Caddy 的全局可信代理配置和 `{client_ip}` 传递，发布应用时不覆盖服务器配置。
 
 健康检查为 `/healthz`，需同时检查 `status=ok` 与 `ready=true`。发布后还应验证首页、真实检测、内网拒绝、robots.txt、sitemap-index.xml、桌面及手机布局，并接入现有监控。
 
